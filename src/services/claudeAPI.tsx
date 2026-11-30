@@ -11,8 +11,12 @@ export async function getSummary(forecastText: string) {
       max_tokens: 200,
       output_config: { effort: "low" },
       thinking: { type: "disabled" },
-      system:
-        "You write one-line weather summaries for a weather app. Reply with exactly one casual sentence under 20 words summarizing the 7 day forcast. Use day names like Monday or Tuesday, never dates. No reasoning, no intro, no quotes. Just the sentence.",
+      system: `You write one-line weather summaries for a weather app. Reply with exactly one casual sentence under 15 words summarizing the 7 day forcast. Use day names like Monday or Tuesday, never dates. No reasoning, no intro, no quotes. Just the sentence.
+        Example: Clear and still overnight. Light rain likely Tuesday morning.
+        Example: Sun and cloud through the day. Clouds thin out by evening.
+        Example: Grey and dry. Cloud stays in place through tomorrow.
+
+`,
       messages: [
         {
           role: "user",

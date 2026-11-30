@@ -4,8 +4,9 @@ import { getStyling } from "@/services/styling";
 import { getCurrentWeather } from "@/services/weatherAPI";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { ComponentRef, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Platform,
   Pressable,
   RefreshControl,
@@ -31,6 +32,7 @@ export default function Chat() {
   const { question } = useLocalSearchParams();
 
   const [messages, setMessages] = useState<any[]>([]);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const theme = getStyling(
     weatherLocal?.weatherCondition?.type,
@@ -78,6 +80,14 @@ export default function Chat() {
     if (question) sendMessage(question as string);
   }, [question]);
 
+  if (!weatherLocal) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
+
   return (
     <LinearGradient
       colors={theme.colors}
@@ -96,6 +106,10 @@ export default function Chat() {
             contentContainerStyle={styles.content}
             refreshControl={
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            }
+            ref={scrollRef}
+            onContentSizeChange={() =>
+              scrollRef.current?.scrollToEnd({ animated: true })
             }
           >
             <View style={styles.header}>
@@ -176,6 +190,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 999,
     backgroundColor: "rgba(255, 255, 255, 0.45)",
+    marginTop: 6,
   },
   currentText: {
     fontFamily: FONT,

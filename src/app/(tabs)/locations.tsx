@@ -36,6 +36,7 @@ export default function Locations() {
   const isDay = weatherLocal?.isDaytime ?? true;
 
   const pageBackground = isDay ? "#f5f5f5" : "#1f2226";
+  const searchBackground = isDay ? "#ffffff" : "rgba(255, 255, 255, 0.08)";
   const pageText = isDay ? "#151b21" : "#ebeff4";
 
   const [places, setPlaces] = useState<any[]>([]);
@@ -148,8 +149,11 @@ export default function Locations() {
         <TextInput
           onChangeText={onChangeText}
           value={text}
-          style={[styles.searchBar, { color: theme.text }]}
-          placeholderTextColor={theme.text + "70"}
+          style={[
+            styles.searchBar,
+            { color: pageText, backgroundColor: searchBackground },
+          ]}
+          placeholderTextColor={pageText + "70"}
           placeholder="Search for a City"
           onSubmitEditing={searchCity}
           returnKeyType="search"

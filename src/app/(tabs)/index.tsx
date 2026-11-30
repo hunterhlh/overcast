@@ -1,4 +1,5 @@
 import { getSummary } from "@/services/claudeAPI";
+import { FONTS, HERO } from "@/services/fonts";
 import { getUserLocation } from "@/services/location";
 import { getStyling } from "@/services/styling";
 import { getCurrentWeather } from "@/services/weatherAPI";
@@ -6,7 +7,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import {
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -16,8 +16,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-const FONT = Platform.select({ ios: "Helvetica Neue", android: "sans-serif" });
 
 function convertDay(year: number, month: number, day: number) {
   const dayOfMonth = new Date().getDate();
@@ -135,8 +133,8 @@ export default function HomeScreen() {
     setWeatherDaily(weatherData.daily);
 
     const claudeData = buildClaudeData(weatherData.daily);
-    const text = await getSummary(JSON.stringify(claudeData));
-    setSummary(text);
+    const summaryText = await getSummary(JSON.stringify(claudeData));
+    setSummary(summaryText);
   }
 
   const onRefresh = async () => {
@@ -153,8 +151,6 @@ export default function HomeScreen() {
 
   const maxTemp = Math.max(...hours.map((hour: any) => hour.temp));
   const minTemp = Math.min(...hours.map((hour: any) => hour.temp));
-
-  useEffect(() => {}, []);
 
   const theme = getStyling(weather?.weatherCondition?.type, weather?.isDaytime);
 
@@ -179,33 +175,40 @@ export default function HomeScreen() {
           <Text style={[styles.update, { color: theme.text }]}>
             Last updated: {formatCurrentTime(weather?.currentTime)}
           </Text>
-          <Text style={[styles.hero, { color: theme.text }]}>
-            {Math.round(weather?.temperature?.degrees)}°
-          </Text>
+          <View style={styles.heroRow}>
+            <Text style={[styles.hero, { color: theme.text }]}>
+              {Math.round(weather?.temperature?.degrees ?? 0)}
+            </Text>
+            <Text
+              style={[styles.hero, styles.heroDegree, { color: theme.text }]}
+            >
+              °
+            </Text>
+          </View>
           <Text style={[styles.condition, { color: theme.text }]}>
             {weather?.weatherCondition?.description?.text}
           </Text>
           <View style={styles.rangeRow}>
-            <Text style={[styles.range, { color: theme.text }]}>
+            <Text style={[styles.range, { color: theme.text + "D9" }]}>
               High:{" "}
               {Math.round(
                 weatherDaily?.forecastDays?.[0]?.maxTemperature?.degrees,
               )}
               °
             </Text>
-            <Text style={[styles.range, { color: theme.text }]}>
+            <Text style={[styles.range, { color: theme.text + "D9" }]}>
               Low:{" "}
               {Math.round(
                 weatherDaily?.forecastDays?.[0]?.minTemperature?.degrees,
               )}
               °
             </Text>
-            <Text style={[styles.range, { color: theme.text }]}>
+            <Text style={[styles.range, { color: theme.text + "D9" }]}>
               Feels like: {Math.round(weather?.feelsLikeTemperature?.degrees)}°
             </Text>
           </View>
           <Text style={[styles.body, { color: theme.text }]}>
-            {summary ?? "Loading Forcast..."}
+            {summary ?? "Loading Forecast..."}
           </Text>
           <View style={styles.inputRow}>
             <TextInput
@@ -226,22 +229,24 @@ export default function HomeScreen() {
 
             <Pressable
               style={styles.radarButton}
-              onPress={() => {
-                console.log("DETAILS BUTTON PRESSED");
-                router.navigate("/details");
-              }}
+              onPress={() => router.navigate("/details")}
             >
-              <Text style={{ color: theme.text }}>Details</Text>
+              <Text style={[styles.buttonText, { color: theme.text }]}>
+                Details
+              </Text>
             </Pressable>
           </View>
           <View style={styles.hourlyCard}>
-            <Text style={{ color: theme.text }}>HOURLY</Text>
+            <Text style={[styles.cardLabel, { color: theme.text }]}>
+              HOURLY
+            </Text>
             <View style={{ flexDirection: "row", gap: 6, paddingTop: 10 }}>
               {hours.map((hour: any) => (
                 <View key={hour.time} style={styles.hourCol}>
-                  <Text style={{ color: theme.text }}>{hour.temp}°</Text>
+                  <Text style={[styles.hourText, { color: theme.text }]}>
+                    {hour.temp}°
+                  </Text>
                   <View
-                    key={hour.time}
                     style={[
                       styles.bar,
                       {
@@ -252,21 +257,25 @@ export default function HomeScreen() {
                       },
                     ]}
                   />
-                  <Text style={{ color: theme.text }}>{hour.time}</Text>
+                  <Text style={[styles.hourText, { color: theme.text }]}>
+                    {hour.time}
+                  </Text>
                 </View>
               ))}
             </View>
           </View>
 
           <View style={styles.dailyCard}>
-            <Text style={{ color: theme.text }}>7 DAY FORECAST</Text>
+            <Text style={[styles.cardLabel, { color: theme.text }]}>
+              7 DAY FORECAST
+            </Text>
             {days.map((day: any, i: number) => (
               <View
                 key={day.dayName}
                 style={[
                   styles.dayRow,
                   { borderBottomColor: theme.text + "80" },
-                  i === 6 && { borderBottomWidth: 0 },
+                  i === days.length - 1 && { borderBottomWidth: 0 },
                 ]}
               >
                 <Text style={[styles.dayName, { color: theme.text }]}>
@@ -304,30 +313,36 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   city: {
-    fontFamily: FONT,
+    fontFamily: FONTS.medium,
     fontSize: 20,
-    fontWeight: "600",
   },
   update: {
-    fontFamily: FONT,
+    fontFamily: FONTS.light,
     fontSize: 16,
-    fontWeight: "300",
     paddingTop: 5,
   },
-  hero: {
+  heroRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
     paddingTop: "10%",
     paddingLeft: "7%",
-    fontFamily: FONT,
+  },
+  hero: {
+    fontFamily: FONTS.light,
     fontSize: 135,
-    fontWeight: "300",
-    letterSpacing: -7.9,
-    lineHeight: 132,
+    letterSpacing: HERO.letterSpacing,
+    lineHeight: HERO.lineHeight,
+  },
+  heroDegree: {
+    fontSize: 80,
+    lineHeight: 93,
+    letterSpacing: 0,
+    marginLeft: 6,
   },
   condition: {
-    fontFamily: FONT,
-    fontSize: 26,
+    fontFamily: FONTS.regular,
+    fontSize: 28,
     lineHeight: 132,
-    fontWeight: "400",
     marginTop: "-10%",
   },
   rangeRow: {
@@ -335,18 +350,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   range: {
-    fontFamily: FONT,
+    fontFamily: FONTS.light,
     fontSize: 18,
     lineHeight: 20,
-    fontWeight: "300",
     fontVariant: ["tabular-nums"],
     marginTop: "-11%",
   },
   body: {
-    fontFamily: FONT,
-    fontSize: 23,
+    fontFamily: FONTS.light,
+    fontSize: 18,
     lineHeight: 25,
-    fontWeight: "200",
     marginTop: "1%",
   },
   aiBar: {
@@ -355,7 +368,7 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     paddingVertical: 16,
     paddingHorizontal: 16,
-    fontFamily: FONT,
+    fontFamily: FONTS.regular,
     fontSize: 17,
     marginTop: "3%",
   },
@@ -371,13 +384,23 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     paddingVertical: 16,
     paddingHorizontal: 22,
-    fontFamily: FONT,
-    fontSize: 20,
     marginTop: "3%",
+  },
+  buttonText: {
+    fontFamily: FONTS.regular,
+    fontSize: 17,
+  },
+  cardLabel: {
+    fontFamily: FONTS.medium,
+    fontSize: 12,
+    letterSpacing: 0.7,
+  },
+  hourText: {
+    fontFamily: FONTS.regular,
+    fontSize: 14,
   },
   hourlyCard: {
     alignSelf: "stretch",
-    height: "200",
     backgroundColor: "rgba(255, 255, 255, 0.25)",
     borderRadius: 24,
     marginTop: 15,
@@ -398,7 +421,6 @@ const styles = StyleSheet.create({
     flexDirection: "column",
     gap: 6,
     alignSelf: "stretch",
-    height: "365",
     backgroundColor: "rgba(255, 255, 255, 0.25)",
     borderRadius: 24,
     marginTop: 20,
@@ -412,41 +434,34 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  dayText: {
-    fontWeight: "bold",
-  },
   dayName: {
     width: 60,
-    fontFamily: FONT,
+    fontFamily: FONTS.regular,
     fontSize: 17,
-    fontWeight: "500",
   },
   dayCondition: {
     flex: 1,
-    fontFamily: FONT,
+    fontFamily: FONTS.light,
     fontSize: 17,
-    fontWeight: "300",
   },
   dayRain: {
     width: 40,
-    fontFamily: FONT,
+    fontFamily: FONTS.regular,
     fontSize: 15,
     color: "#1799f0",
   },
   dayHigh: {
     width: 40,
     textAlign: "right",
-    fontFamily: FONT,
+    fontFamily: FONTS.medium,
     fontSize: 17,
-    fontWeight: "500",
     fontVariant: ["tabular-nums"],
   },
   dayLow: {
     width: 34,
     textAlign: "right",
-    fontFamily: FONT,
+    fontFamily: FONTS.light,
     fontSize: 17,
     fontVariant: ["tabular-nums"],
-    fontWeight: "300",
   },
 });

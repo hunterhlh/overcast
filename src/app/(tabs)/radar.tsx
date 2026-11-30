@@ -1,6 +1,10 @@
 import { getUserLocation } from "@/services/location";
 import { getRadar } from "@/services/radarAPI";
 import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  View
+} from "react-native";
 import MapView, { UrlTile } from "react-native-maps";
 
 export default function Radar() {
@@ -21,6 +25,14 @@ export default function Radar() {
 
     load();
   }, []);
+
+  if (!radarData) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <ActivityIndicator />
+      </View>
+    );
+  }
 
   return (
     locationData && (
