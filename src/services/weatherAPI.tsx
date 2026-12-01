@@ -7,7 +7,7 @@ export async function getCurrentWeather(lat: number, long: number) {
   const res = await fetch(urlCurrent);
   const data = await res.json();
   console.log("Current Log:");
-  console.log(JSON.stringify(data, null, 2));
+  //console.log(JSON.stringify(data, null, 2));
 
   const urlHourly =
     `https://weather.googleapis.com/v1/forecast/hours:lookup` +
@@ -27,5 +27,19 @@ export async function getCurrentWeather(lat: number, long: number) {
   const dataDaily = await resDaily.json();
   //console.log(JSON.stringify(dataDaily.forecastDays?.[0], null, 2));
 
-  return { current: data, hourly: dataHourly, daily: dataDaily };
+  const urlAlert =
+    `https://weather.googleapis.com/v1/publicAlerts:lookup` +
+    `?key=${process.env.EXPO_PUBLIC_WEATHER_API_KEY}` +
+    `&location.latitude=${34.07031}&location.longitude=${-118.300398}`;
+
+  const resAlert = await fetch(urlAlert);
+  const dataAlert = await resAlert.json();
+  console.log(JSON.stringify(dataAlert.weatherAlerts));
+
+  return {
+    current: data,
+    hourly: dataHourly,
+    daily: dataDaily,
+    alerts: dataAlert.weatherAlerts ?? [],
+  };
 }

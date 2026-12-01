@@ -79,6 +79,7 @@ export default function HomeScreen() {
     city,
     state,
     refresh,
+    alerts,
   } = useWeather();
 
   const [summary, setSummary] = useState<any>(null);
@@ -219,7 +220,17 @@ export default function HomeScreen() {
               </Text>
             </Pressable>
           </View>
+
           <View style={styles.hourlyCard}>
+            <Text style={[styles.cardLabel, { color: theme.text }]}>
+              WARNING
+            </Text>
+            <View style={{ flexDirection: "row", gap: 6, paddingTop: 10 }}>
+              <Text>{alerts[1].alertTitle.text}</Text>
+            </View>
+          </View>
+
+          <View style={styles.alertCard}>
             <Text style={[styles.cardLabel, { color: theme.text }]}>
               HOURLY
             </Text>
@@ -383,6 +394,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   hourlyCard: {
+    alignSelf: "stretch",
+    backgroundColor: "rgba(255, 255, 255, 0.25)",
+    borderRadius: 24,
+    marginTop: 15,
+    padding: 16,
+  },
+  alertCard: {
     alignSelf: "stretch",
     backgroundColor: "rgba(255, 255, 255, 0.25)",
     borderRadius: 24,

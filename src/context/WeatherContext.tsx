@@ -8,6 +8,7 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
   const [current, setCurrent] = useState<any>(null);
   const [hourly, setHourly] = useState<any>(null);
   const [daily, setDaily] = useState<any>(null);
+  const [alerts, setAlerts] = useState<any[]>([]);
   const [city, setCity] = useState<string | null>(null);
   const [state, setState] = useState<string | null>(null);
   const [lat, setlat] = useState<any>(null);
@@ -29,6 +30,7 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
     setCurrent(weatherData.current);
     setHourly(weatherData.hourly);
     setDaily(weatherData.daily);
+    setAlerts(weatherData.alerts);
   }
 
   useEffect(() => {
@@ -36,7 +38,17 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <WeatherContext.Provider
-      value={{ current, hourly, daily, city, state, lat, lon, refresh: load }}
+      value={{
+        current,
+        hourly,
+        daily,
+        city,
+        state,
+        lat,
+        lon,
+        alerts,
+        refresh: load,
+      }}
     >
       {children}
     </WeatherContext.Provider>
