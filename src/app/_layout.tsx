@@ -1,3 +1,4 @@
+import { WeatherProvider } from "@/context/WeatherContext";
 import { FONT_FILES } from "@/services/fonts";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
@@ -12,12 +13,14 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen
-            name="details"
-            options={{ headerShown: true, title: "Details" }}
-          />
-        </Stack>
+        <WeatherProvider>
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen
+              name="details"
+              options={{ headerShown: true, title: "Details" }}
+            />
+          </Stack>
+        </WeatherProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
   );

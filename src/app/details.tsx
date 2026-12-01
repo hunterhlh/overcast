@@ -1,8 +1,7 @@
-import { getUserLocation } from "@/services/location";
+import { useWeather } from "@/context/WeatherContext";
 import { getStyling } from "@/services/styling";
-import { getCurrentWeather } from "@/services/weatherAPI";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -104,39 +103,17 @@ const SHORT_DIRECTION: Record<string, string> = {
 };
 
 export default function Details() {
+  const { current: weather, city, state, refresh } = useWeather();
+
   const [refreshing, setRefreshing] = useState(false);
-
-  const [city, setCity] = useState<any>(null);
-
-  const [state, setState] = useState<any>(null);
-
-  const [weather, setWeatherCurrent] = useState<any>(null);
 
   const theme = getStyling(weather?.weatherCondition?.type, weather?.isDaytime);
 
-  async function load() {
-    const cords = await getUserLocation();
-    if (!cords) return;
-
-    setCity(cords.city);
-    setState(cords.state);
-
-    const weatherData = await getCurrentWeather(
-      cords.locat.latitude,
-      cords.locat.longitude,
-    );
-    setWeatherCurrent(weatherData.current);
-  }
-
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await refresh();
     setRefreshing(false);
   };
-
-  useEffect(() => {
-    load();
-  }, []);
 
   if (!weather) {
     return (

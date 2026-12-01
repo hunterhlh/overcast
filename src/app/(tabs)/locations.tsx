@@ -1,4 +1,5 @@
-import { getCityLocation, getUserLocation } from "@/services/location";
+import { useWeather } from "@/context/WeatherContext";
+import { getCityLocation } from "@/services/location";
 import { getStyling } from "@/services/styling";
 import { getCurrentWeather } from "@/services/weatherAPI";
 import { LinearGradient } from "expo-linear-gradient";
@@ -20,6 +21,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 const FONT = Platform.select({ ios: "Helvetica Neue", android: "sans-serif" });
 
 export default function Locations() {
+  const {
+    current: weatherDataLocal,
+    daily: weatherDaily,
+    city: cityLocal,
+    state: stateLocal,
+    lat: latLocal,
+    lon: lonLocal,
+    refresh,
+  } = useWeather();
+
   const [refreshing, setRefreshing] = useState(false);
 
   const [weather, setWeatherCurrent] = useState<any>(null);
@@ -29,11 +40,7 @@ export default function Locations() {
   const [city, setCity] = useState<any>(null);
   const [state, setState] = useState<any>(null);
 
-  const [weatherLocal, setWeatherCurrentLocal] = useState<any>(null);
-  const [cityLocal, setCityLocal] = useState<any>(null);
-  const [stateLocal, setStateLocal] = useState<any>(null);
-
-  const isDay = weatherLocal?.isDaytime ?? true;
+  const isDay = weatherDataLocal?.isDaytime ?? true;
 
   const pageBackground = isDay ? "#f5f5f5" : "#1f2226";
   const searchBackground = isDay ? "#ffffff" : "rgba(255, 255, 255, 0.08)";
@@ -42,8 +49,8 @@ export default function Locations() {
   const [places, setPlaces] = useState<any[]>([]);
 
   const theme = getStyling(
-    weatherLocal?.weatherCondition?.type,
-    weatherLocal?.isDaytime,
+    weatherDataLocal?.weatherCondition?.type,
+    weatherDataLocal?.isDaytime,
   );
 
   async function searchCity() {
@@ -65,8 +72,8 @@ export default function Locations() {
       lng: cords.locat.longitude,
       weather: weatherData.current,
       condition: weatherData?.current?.weatherCondition?.text,
-      high: weatherData.daily?.forecastDays?.[0]?.maxTemperature?.degrees ?? 0,
-      low: weatherData.daily?.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
+      high: weatherData?.daily?.forecastDays?.[0]?.maxTemperature?.degrees ?? 0,
+      low: weatherData?.daily?.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
     };
 
     setPlaces([...places, newPlace]);
@@ -85,45 +92,36 @@ export default function Locations() {
   }
 
   async function load() {
-    const cordsLocal = await getUserLocation();
-    if (!cordsLocal) return;
-
-    setCityLocal(cordsLocal.city);
-    setStateLocal(cordsLocal.state);
-
-    const weatherDataLocal = await getCurrentWeather(
-      cordsLocal.locat.latitude,
-      cordsLocal.locat.longitude,
-    );
-    setWeatherCurrentLocal(weatherDataLocal.current);
-
     const currentPlace = {
-      city: cordsLocal.city,
-      state: cordsLocal.state,
-      lat: cordsLocal.locat.latitude,
-      lng: cordsLocal.locat.longitude,
-      weather: weatherDataLocal.current,
-      condition: weatherDataLocal?.current?.weatherCondition?.text,
-      high:
-        weatherDataLocal.daily?.forecastDays?.[0]?.maxTemperature?.degrees ?? 0,
-      low:
-        weatherDataLocal.daily?.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
+      city: cityLocal,
+      state: stateLocal,
+      lat: latLocal,
+      lng: lonLocal,
+      weather: weatherDataLocal,
+      condition: weatherDataLocal?.weatherCondition?.text,
+      high: weatherDaily.forecastDays?.[0]?.maxTemperature?.degrees ?? 0,
+      low: weatherDaily.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
+      isCurrent: true,
     };
 
-    setPlaces([currentPlace]);
+    setPlaces((prev) => [
+      currentPlace,
+      ...prev.filter((place) => !place.isCurrent),
+    ]);
   }
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await refresh();
     setRefreshing(false);
   };
 
   useEffect(() => {
+    if (!weatherDataLocal) return;
     load();
-  }, []);
+  }, [weatherDataLocal, weatherDaily]);
 
-  if (!weatherLocal) {
+  if (!weatherDataLocal || !cityLocal || !stateLocal) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
         <ActivityIndicator />

@@ -1,8 +1,7 @@
+import { useWeather } from "@/context/WeatherContext";
 import { getSummary } from "@/services/claudeAPI";
 import { FONTS, HERO } from "@/services/fonts";
-import { getUserLocation } from "@/services/location";
 import { getStyling } from "@/services/styling";
-import { getCurrentWeather } from "@/services/weatherAPI";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -73,17 +72,16 @@ function buildClaudeData(daily: any) {
 }
 
 export default function HomeScreen() {
-  const [weather, setWeatherCurrent] = useState<any>(null);
-
-  const [weatherHourly, setWeatherHourly] = useState<any>(null);
-
-  const [weatherDaily, setWeatherDaily] = useState<any>(null);
+  const {
+    current: weather,
+    hourly: weatherHourly,
+    daily: weatherDaily,
+    city,
+    state,
+    refresh,
+  } = useWeather();
 
   const [summary, setSummary] = useState<any>(null);
-
-  const [city, setCity] = useState<any>(null);
-
-  const [state, setState] = useState<any>(null);
 
   const [text, onChangeText] = useState("");
 
@@ -116,38 +114,23 @@ export default function HomeScreen() {
     tempLow: Math.round(day.minTemperature.degrees),
   }));
 
-  async function load() {
-    //The driver that gets the data: location, weather, Claude chat
-    const cords = await getUserLocation();
-    if (!cords) return;
+  useEffect(() => {
+    if (!weatherDaily) return;
 
-    setCity(cords.city);
-    setState(cords.state);
+    async function makeSummary() {
+      const claudeData = buildClaudeData(weatherDaily);
+      const summaryText = await getSummary(JSON.stringify(claudeData));
+      setSummary(summaryText);
+    }
 
-    const weatherData = await getCurrentWeather(
-      cords.locat.latitude,
-      cords.locat.longitude,
-    );
-    setWeatherCurrent(weatherData.current);
-    setWeatherHourly(weatherData.hourly);
-    setWeatherDaily(weatherData.daily);
-
-    const claudeData = buildClaudeData(weatherData.daily);
-    const summaryText = await getSummary(JSON.stringify(claudeData));
-    setSummary(summaryText);
-  }
+    makeSummary();
+  }, [weatherDaily]);
 
   const onRefresh = async () => {
-    //Gets called when the user refreshes the page with pull down
     setRefreshing(true);
-    await load();
+    await refresh();
     setRefreshing(false);
   };
-
-  useEffect(() => {
-    //Gets called on the page load
-    load();
-  }, []);
 
   const maxTemp = Math.max(...hours.map((hour: any) => hour.temp));
   const minTemp = Math.min(...hours.map((hour: any) => hour.temp));

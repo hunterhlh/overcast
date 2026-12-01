@@ -1,9 +1,8 @@
+import { useWeather } from "@/context/WeatherContext";
 import { getChatReply } from "@/services/claudeAPI";
-import { getUserLocation } from "@/services/location";
 import { getStyling } from "@/services/styling";
-import { getCurrentWeather } from "@/services/weatherAPI";
 import { LinearGradient } from "expo-linear-gradient";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { ComponentRef, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -22,10 +21,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 const FONT = Platform.select({ ios: "Helvetica Neue", android: "sans-serif" });
 
 export default function Chat() {
-  const [weatherLocal, setWeatherCurrentLocal] = useState<any>(null);
-  const [weatherDaily, setWeatherCurrentDaily] = useState<any>(null);
-  const [cityLocal, setCityLocal] = useState<any>(null);
-  const [stateLocal, setStateLocal] = useState<any>(null);
+  const {
+    current: weatherLocal,
+    daily: weatherDaily,
+    city: cityLocal,
+    state: stateLocal,
+    refresh,
+  } = useWeather();
 
   const [refreshing, setRefreshing] = useState(false);
   const [text, onChangeText] = useState("");
@@ -54,31 +56,18 @@ export default function Chat() {
     setMessages([...newMessages, { role: "assistant", content: claudeReply }]);
   }
 
-  async function load() {
-    const cordsLocal = await getUserLocation();
-    if (!cordsLocal) return;
-
-    setCityLocal(cordsLocal.city);
-    setStateLocal(cordsLocal.state);
-
-    const weatherDataLocal = await getCurrentWeather(
-      cordsLocal.locat.latitude,
-      cordsLocal.locat.longitude,
-    );
-    setWeatherCurrentLocal(weatherDataLocal.current);
-    setWeatherCurrentDaily(weatherDataLocal.daily);
-  }
-
   const onRefresh = async () => {
     setRefreshing(true);
-    await load();
+    await refresh();
     setRefreshing(false);
   };
 
   useEffect(() => {
-    load();
-    if (question) sendMessage(question as string);
-  }, [question]);
+    if (!question || !weatherLocal) return;
+
+    sendMessage(question as string);
+    router.setParams({ question: "" });
+  }, [question, weatherLocal]);
 
   if (!weatherLocal) {
     return (
