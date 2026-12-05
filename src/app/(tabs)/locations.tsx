@@ -2,6 +2,7 @@ import { useWeather } from "@/context/WeatherContext";
 import { getCityLocation } from "@/services/location";
 import { getStyling } from "@/services/styling";
 import { getCurrentWeather } from "@/services/weatherAPI";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useState } from "react";
 import {
@@ -32,6 +33,8 @@ export default function Locations() {
   } = useWeather();
 
   const [refreshing, setRefreshing] = useState(false);
+
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const [weather, setWeatherCurrent] = useState<any>(null);
 
@@ -121,6 +124,49 @@ export default function Locations() {
     load();
   }, [weatherDataLocal, weatherDaily]);
 
+  useEffect(() => {
+    if (!hasLoaded) return;
+
+    const toSave = places
+      .filter((place) => !place.isCurrent)
+      .map((place) => ({
+        city: place.city,
+        state: place.state,
+        lat: place.lat,
+        lng: place.lng,
+      }));
+
+    AsyncStorage.setItem("savedPlaces", JSON.stringify(toSave));
+  }, [places]);
+
+  useEffect(() => {
+    async function loadSaved() {
+      const saved = await AsyncStorage.getItem("savedPlaces");
+      const savedPlaces = saved ? JSON.parse(saved) : [];
+
+      const withWeather = await Promise.all(
+        savedPlaces.map(async (place: any) => {
+          const weatherData = await getCurrentWeather(place.lat, place.lng);
+          return {
+            ...place,
+            weather: weatherData.current,
+            high:
+              weatherData.daily?.forecastDays?.[0]?.maxTemperature?.degrees ??
+              0,
+            low:
+              weatherData.daily?.forecastDays?.[0]?.minTemperature?.degrees ??
+              0,
+          };
+        }),
+      );
+
+      setPlaces((prev) => [...prev.filter((p) => p.isCurrent), ...withWeather]);
+      setHasLoaded(true);
+    }
+
+    loadSaved();
+  }, []);
+
   if (!weatherDataLocal || !cityLocal || !stateLocal) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
@@ -185,7 +231,9 @@ export default function Locations() {
                   <Text
                     style={[styles.placeLocation, { color: placeTheme.text }]}
                   >
-                    {place.isCurrent ? "My Location" : `${place.city}`}
+                    {place.isCurrent
+                      ? `${place.city}, ${place.state}`
+                      : `${place.city}, ${place.state}`}
                   </Text>
                   <Text
                     style={[styles.description, { color: placeTheme.text }]}

@@ -1,7 +1,10 @@
 import { useWeather } from "@/context/WeatherContext";
 import { getSummary } from "@/services/claudeAPI";
 import { FONTS, HERO } from "@/services/fonts";
+import { buildClaudeData, convertDay, formatTime } from "@/services/format";
 import { getStyling } from "@/services/styling";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -16,25 +19,61 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-function convertDay(year: number, month: number, day: number) {
-  const dayOfMonth = new Date().getDate();
-  const daysOfWeek = ["Sun", "Mon", "Tues", "Wed", "Thurs", "Fri", "Sat"];
-  const date = new Date(year, month - 1, day);
-  const dayName = daysOfWeek[date.getDay()];
+// Alert card colors (always with #151b21 text on top)
+const ALERT_COLORS = {
+  warning: "#eb827b",
+  watch: "#d49838",
+  advisory: "#32b3e6",
+};
 
-  if (dayOfMonth === day) {
-    return "Today";
-  } else {
-    return dayName;
-  }
+const TYPE_RANK = { warning: 0, watch: 1, advisory: 2 };
+const SEVERITY_RANK: Record<string, number> = {
+  EXTREME: 0,
+  SEVERE: 1,
+  MODERATE: 2,
+  MINOR: 3,
+};
+
+function formatEndTime(utcTimestamp: string) {
+  const endDateTime = new Date(utcTimestamp).toLocaleString("en-US", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  return endDateTime;
 }
 
-const formatTime = (hourlyHour: Date) => {
-  return hourlyHour.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    hour12: true,
-  });
-};
+const ALERT_TEXT = "#151b21";
+const RAIN_COLOR = "#62a0ca";
+
+// Reads the alert title to decide which kind it is
+function alertType(title: string): "warning" | "watch" | "advisory" {
+  if (title?.includes("Warning")) return "warning";
+  if (title?.includes("Watch")) return "watch";
+  return "advisory";
+}
+
+// Pulls a one-sentence summary out of the long NWS description.
+// Watches/advisories use "* WHAT...", warnings use "HAZARD...".
+function briefDescription(description: string) {
+  if (!description) return "";
+
+  const labels = ["* WHAT...", "HAZARD...", "IMPACT..."];
+
+  for (const label of labels) {
+    const part = description.split(label)[1];
+    if (part) {
+      return part
+        .split(/\*|\n\n|SOURCE\.\.\./)[0]
+        .replace(/\n/g, " ")
+        .trim();
+    }
+  }
+
+  return "";
+}
 
 const formatCurrentTime = (currentTime: string) => {
   return new Date(currentTime)
@@ -46,31 +85,6 @@ const formatCurrentTime = (currentTime: string) => {
     .replace(/\u202F/g, " ");
 };
 
-function buildClaudeData(daily: any) {
-  return (daily?.forecastDays ?? []).slice(0, 7).map((info: any) => ({
-    startTime: info.interval.startTime,
-    endTime: info.interval.endTime,
-    condition: info.daytimeForecast.weatherCondition.description.text,
-    rainPercent: info.daytimeForecast.precipitation.probability.percent,
-    tempHigh: Math.round(info.maxTemperature.degrees),
-    tempLow: Math.round(info.minTemperature.degrees),
-    snowQpf: info.daytimeForecast.precipitation.snowQpf.quantity,
-    liquidQpf: info.daytimeForecast.precipitation.qpf.quantity,
-    windDirection: info.daytimeForecast.wind.direction.cardinal,
-    windSpeed: info.daytimeForecast.wind?.speed?.value,
-    windGust: info.daytimeForecast.wind?.gust?.value,
-    relHumidity: info.daytimeForecast.relativeHumidity,
-    uvIndex: info.daytimeForecast.uvIndex,
-    cloudCover: info.daytimeForecast.cloudCover,
-    startTimeNight: info.nighttimeForecast.interval.startTime,
-    endTimeNight: info.nighttimeForecast.interval.endTime,
-    conditionNight: info.nighttimeForecast.weatherCondition.description.text,
-    rainPercentNight: info.nighttimeForecast.precipitation.probability.percent,
-    snowQpfNight: info.nighttimeForecast.precipitation.snowQpf.quantity,
-    liquidQpfNight: info.nighttimeForecast.precipitation.qpf.quantity,
-  }));
-}
-
 export default function HomeScreen() {
   const {
     current: weather,
@@ -81,6 +95,20 @@ export default function HomeScreen() {
     refresh,
     alerts,
   } = useWeather();
+
+  const SUMMARY_HOURS = 3;
+  const SUMMARY_MAX_AGE = SUMMARY_HOURS * 60 * 60 * 1000;
+
+  const sortedAlerts = [...alerts].sort((a, b) => {
+    const typeA = TYPE_RANK[alertType(a.alertTitle?.text)];
+    const typeB = TYPE_RANK[alertType(b.alertTitle?.text)];
+    if (typeA !== typeB) return typeA - typeB;
+
+    return (SEVERITY_RANK[a.severity] ?? 4) - (SEVERITY_RANK[b.severity] ?? 4);
+  });
+
+  const topAlerts = sortedAlerts.slice(0, 2);
+  const extraCount = sortedAlerts.length - topAlerts.length;
 
   const [summary, setSummary] = useState<any>(null);
 
@@ -115,19 +143,37 @@ export default function HomeScreen() {
     tempLow: Math.round(day.minTemperature.degrees),
   }));
 
+  async function makeSummary() {
+    const saved = await AsyncStorage.getItem("summary");
+
+    if (saved) {
+      const { text, savedAt } = JSON.parse(saved);
+      const age = Date.now() - savedAt;
+
+      if (age < SUMMARY_MAX_AGE) {
+        setSummary(text);
+        return;
+      }
+    }
+    const claudeData = buildClaudeData(weatherDaily, weatherHourly);
+    const summaryText = await getSummary(JSON.stringify(claudeData));
+    setSummary(summaryText);
+
+    if (summaryText) {
+      await AsyncStorage.setItem(
+        "summary",
+        JSON.stringify({ text: summaryText, savedAt: Date.now() }),
+      );
+    }
+  }
+
   useEffect(() => {
     if (!weatherDaily) return;
-
-    async function makeSummary() {
-      const claudeData = buildClaudeData(weatherDaily);
-      const summaryText = await getSummary(JSON.stringify(claudeData));
-      setSummary(summaryText);
-    }
-
     makeSummary();
   }, [weatherDaily]);
 
   const onRefresh = async () => {
+    makeSummary();
     setRefreshing(true);
     await refresh();
     setRefreshing(false);
@@ -221,16 +267,52 @@ export default function HomeScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.hourlyCard}>
-            <Text style={[styles.cardLabel, { color: theme.text }]}>
-              WARNING
-            </Text>
-            <View style={{ flexDirection: "row", gap: 6, paddingTop: 10 }}>
-              <Text>{alerts[1].alertTitle.text}</Text>
-            </View>
-          </View>
+          {alerts.length > 0 && (
+            <View style={styles.alertList}>
+              {topAlerts.map((alert: any) => {
+                const type = alertType(alert.alertTitle?.text);
 
-          <View style={styles.alertCard}>
+                return (
+                  <View
+                    key={alert.alertId}
+                    style={[
+                      styles.alertCard,
+                      { backgroundColor: ALERT_COLORS[type] },
+                    ]}
+                  >
+                    <View style={styles.alertTopRow}>
+                      <MaterialCommunityIcons
+                        name="alert-outline"
+                        size={16}
+                        color={ALERT_TEXT}
+                      />
+                      <Text style={styles.alertLabel}>
+                        {type.toUpperCase()}
+                      </Text>
+                      <Text style={styles.alertTime}>
+                        Ending {formatEndTime(alert.expirationTime)}
+                      </Text>
+                    </View>
+
+                    <Text style={styles.alertTitle}>
+                      {alert.alertTitle?.text}
+                    </Text>
+
+                    <Text style={styles.alertDescription} numberOfLines={2}>
+                      {briefDescription(alert.description)}
+                    </Text>
+                  </View>
+                );
+              })}
+              {extraCount > 0 && (
+                <Text style={[styles.alertMore, { color: theme.text }]}>
+                  +{extraCount} more alert{extraCount > 1 ? "s" : ""}
+                </Text>
+              )}
+            </View>
+          )}
+
+          <View style={styles.hourlyCard}>
             <Text style={[styles.cardLabel, { color: theme.text }]}>
               HOURLY
             </Text>
@@ -279,7 +361,9 @@ export default function HomeScreen() {
                   {day.condition}
                 </Text>
                 {day.rainPercent > 15 && (
-                  <Text style={styles.dayRain}>{day.rainPercent}%</Text>
+                  <Text style={styles.dayRain}>
+                    {Math.round(day.rainPercent / 5) * 5}%
+                  </Text>
                 )}
                 <Text style={[styles.dayHigh, { color: theme.text }]}>
                   {day.tempHigh}°
@@ -393,14 +477,52 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 14,
   },
-  hourlyCard: {
+
+  // Alerts
+  alertList: {
     alignSelf: "stretch",
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
-    borderRadius: 24,
+    gap: 10,
     marginTop: 15,
-    padding: 16,
   },
   alertCard: {
+    borderRadius: 22,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 4,
+  },
+  alertTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  alertLabel: {
+    fontFamily: FONTS.bold,
+    fontSize: 12,
+    letterSpacing: 0.8,
+    color: ALERT_TEXT,
+  },
+  alertTime: {
+    marginLeft: "auto",
+    fontFamily: FONTS.regular,
+    fontSize: 12,
+    color: ALERT_TEXT,
+    opacity: 0.75,
+  },
+  alertTitle: {
+    fontFamily: FONTS.bold,
+    fontSize: 18,
+    color: ALERT_TEXT,
+    marginTop: 2,
+  },
+  alertDescription: {
+    fontFamily: FONTS.regular,
+    fontSize: 14,
+    lineHeight: 19,
+    color: ALERT_TEXT,
+    opacity: 0.85,
+  },
+
+  hourlyCard: {
     alignSelf: "stretch",
     backgroundColor: "rgba(255, 255, 255, 0.25)",
     borderRadius: 24,
@@ -449,7 +571,7 @@ const styles = StyleSheet.create({
     width: 40,
     fontFamily: FONTS.regular,
     fontSize: 15,
-    color: "#1799f0",
+    color: RAIN_COLOR,
   },
   dayHigh: {
     width: 40,
@@ -464,5 +586,11 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.light,
     fontSize: 17,
     fontVariant: ["tabular-nums"],
+  },
+  alertMore: {
+    fontFamily: FONTS.medium,
+    fontSize: 13,
+    opacity: 0.8,
+    paddingLeft: 4,
   },
 });

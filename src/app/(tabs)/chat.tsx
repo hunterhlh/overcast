@@ -1,5 +1,6 @@
 import { useWeather } from "@/context/WeatherContext";
 import { getChatReply } from "@/services/claudeAPI";
+import { buildClaudeData } from "@/services/format";
 import { getStyling } from "@/services/styling";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
@@ -26,6 +27,7 @@ export default function Chat() {
     daily: weatherDaily,
     city: cityLocal,
     state: stateLocal,
+    hourly: weatherHourly,
     refresh,
   } = useWeather();
 
@@ -48,7 +50,7 @@ export default function Chat() {
 
     const claudeReply = await getChatReply(
       newMessages,
-      weatherDaily,
+      buildClaudeData(weatherDaily, weatherHourly),
       weatherLocal,
       cityLocal,
       stateLocal,
