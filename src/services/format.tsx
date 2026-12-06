@@ -78,9 +78,18 @@ function buildHourlyData(hourly: any) {
   }));
 }
 
-export function buildClaudeData(daily: any, hourly: any) {
+function buildAlertData(alerts: any) {
+  return (alerts ?? []).map((a: any) => ({
+    title: a.alertTitle?.text,
+    severity: a.severity,
+    ends: a.expirationTime,
+  }));
+}
+
+export function buildClaudeData(daily: any, hourly: any, currentAlerts: any) {
   return {
     nextHours: buildHourlyData(hourly),
     nextDays: buildDailyData(daily),
+    alerts: buildAlertData(currentAlerts),
   };
 }

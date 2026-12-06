@@ -17,7 +17,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen
               name="details"
-              options={{ headerShown: true, title: "Details" }}
+              options={{ headerShown: false, title: "Details" }}
             />
           </Stack>
         </WeatherProvider>

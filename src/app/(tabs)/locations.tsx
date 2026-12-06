@@ -1,6 +1,7 @@
 import { useWeather } from "@/context/WeatherContext";
 import { getCityLocation } from "@/services/location";
 import { getStyling } from "@/services/styling";
+import { SwipeNav } from "@/services/SwipeNav";
 import { getCurrentWeather } from "@/services/weatherAPI";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
@@ -176,89 +177,97 @@ export default function Locations() {
   }
 
   return (
-    <SafeAreaView
-      style={{ flex: 1, backgroundColor: pageBackground }}
-      edges={["top"]}
-    >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
+    <SwipeNav>
+      <SafeAreaView
+        style={{ flex: 1, backgroundColor: pageBackground }}
+        edges={["top"]}
       >
-        <Text style={[styles.places, { color: theme.text }]}>Places</Text>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          }
+        >
+          <Text style={[styles.places, { color: theme.text }]}>Places</Text>
 
-        <TextInput
-          onChangeText={onChangeText}
-          value={text}
-          style={[
-            styles.searchBar,
-            { color: pageText, backgroundColor: searchBackground },
-          ]}
-          placeholderTextColor={pageText + "70"}
-          placeholder="Search for a City"
-          onSubmitEditing={searchCity}
-          returnKeyType="search"
-        />
-        {places.map((place) => {
-          const placeTheme = getStyling(
-            place.weather?.weatherCondition?.type,
-            place.weather?.isDaytime,
-          );
-          return (
-            <ReanimatedSwipeable
-              key={`${place.city}-${place.state}`}
-              enabled={!place.isCurrent}
-              containerStyle={{ alignSelf: "stretch", marginTop: "5%" }}
-              renderRightActions={() => (
-                <Pressable
-                  style={styles.deleteButton}
-                  onPress={() => removePlace(place)}
-                >
-                  <Text style={{ color: "white" }}>Delete</Text>
-                </Pressable>
-              )}
-            >
-              <LinearGradient
-                colors={placeTheme.colors}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.placeCard}
+          <TextInput
+            onChangeText={onChangeText}
+            value={text}
+            style={[
+              styles.searchBar,
+              { color: pageText, backgroundColor: searchBackground },
+            ]}
+            placeholderTextColor={pageText + "70"}
+            placeholder="Search for a City"
+            onSubmitEditing={searchCity}
+            returnKeyType="search"
+          />
+          {places.map((place) => {
+            const placeTheme = getStyling(
+              place.weather?.weatherCondition?.type,
+              place.weather?.isDaytime,
+            );
+            return (
+              <ReanimatedSwipeable
+                key={`${place.city}-${place.state}`}
+                enabled={!place.isCurrent}
+                containerStyle={{ alignSelf: "stretch", marginTop: "5%" }}
+                renderRightActions={() => (
+                  <Pressable
+                    style={styles.deleteButton}
+                    onPress={() => removePlace(place)}
+                  >
+                    <Text style={{ color: "white" }}>Delete</Text>
+                  </Pressable>
+                )}
               >
-                <View style={styles.placeLeft}>
-                  <Text
-                    style={[styles.placeLocation, { color: placeTheme.text }]}
-                  >
-                    {place.isCurrent
-                      ? `${place.city}, ${place.state}`
-                      : `${place.city}, ${place.state}`}
-                  </Text>
-                  <Text
-                    style={[styles.description, { color: placeTheme.text }]}
-                  >
-                    {place.weather?.weatherCondition?.description?.text ??
-                      "null"}
-                  </Text>
-                  <View style={styles.highlowCard}>
-                    <Text style={[styles.highLow, { color: placeTheme.text }]}>
-                      H: {Math.round(place.high ?? 0)}°
+                <LinearGradient
+                  colors={placeTheme.colors}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.placeCard}
+                >
+                  <View style={styles.placeLeft}>
+                    <Text
+                      style={[styles.placeLocation, { color: placeTheme.text }]}
+                    >
+                      {place.isCurrent
+                        ? `${place.city}, ${place.state}`
+                        : `${place.city}, ${place.state}`}
                     </Text>
-                    <Text style={[styles.highLow, { color: placeTheme.text }]}>
-                      L: {Math.round(place.low ?? 0)}°
+                    <Text
+                      style={[styles.description, { color: placeTheme.text }]}
+                    >
+                      {place.weather?.weatherCondition?.description?.text ??
+                        "null"}
                     </Text>
+                    <View style={styles.highlowCard}>
+                      <Text
+                        style={[styles.highLow, { color: placeTheme.text }]}
+                      >
+                        H: {Math.round(place.high ?? 0)}°
+                      </Text>
+                      <Text
+                        style={[styles.highLow, { color: placeTheme.text }]}
+                      >
+                        L: {Math.round(place.low ?? 0)}°
+                      </Text>
+                    </View>
                   </View>
-                </View>
-                <Text style={[styles.currentTemp, { color: placeTheme.text }]}>
-                  {Math.round(place.weather?.temperature?.degrees ?? 0)}°
-                </Text>
-              </LinearGradient>
-            </ReanimatedSwipeable>
-          );
-        })}
-      </ScrollView>
-    </SafeAreaView>
+                  <Text
+                    style={[styles.currentTemp, { color: placeTheme.text }]}
+                  >
+                    {Math.round(place.weather?.temperature?.degrees ?? 0)}°
+                  </Text>
+                </LinearGradient>
+              </ReanimatedSwipeable>
+            );
+          })}
+        </ScrollView>
+      </SafeAreaView>
+    </SwipeNav>
   );
 }
 

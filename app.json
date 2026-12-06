@@ -8,7 +8,10 @@
     "scheme": "overcast",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.hunterhlh.overcast",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -34,7 +37,13 @@
         }
       ],
       "expo-maps",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "overcast uses your location to show your local weather and radar."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -2,6 +2,7 @@ import { useWeather } from "@/context/WeatherContext";
 import { getChatReply } from "@/services/claudeAPI";
 import { buildClaudeData } from "@/services/format";
 import { getStyling } from "@/services/styling";
+import { SwipeNav } from "@/services/SwipeNav";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams } from "expo-router";
 import { ComponentRef, useEffect, useRef, useState } from "react";
@@ -28,6 +29,7 @@ export default function Chat() {
     city: cityLocal,
     state: stateLocal,
     hourly: weatherHourly,
+    alerts: currentAlerts,
     refresh,
   } = useWeather();
 
@@ -50,7 +52,7 @@ export default function Chat() {
 
     const claudeReply = await getChatReply(
       newMessages,
-      buildClaudeData(weatherDaily, weatherHourly),
+      buildClaudeData(weatherDaily, weatherHourly, currentAlerts),
       weatherLocal,
       cityLocal,
       stateLocal,
@@ -80,84 +82,86 @@ export default function Chat() {
   }
 
   return (
-    <LinearGradient
-      colors={theme.colors}
-      locations={[0, 0.45, 1]}
-      style={styles.gradient}
-    >
-      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <KeyboardAvoidingView
-          style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          keyboardVerticalOffset={-100}
-        >
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.content}
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-            }
-            ref={scrollRef}
-            onContentSizeChange={() =>
-              scrollRef.current?.scrollToEnd({ animated: true })
-            }
+    <SwipeNav>
+      <LinearGradient
+        colors={theme.colors}
+        locations={[0, 0.45, 1]}
+        style={styles.gradient}
+      >
+        <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            keyboardVerticalOffset={-100}
           >
-            <View style={styles.header}>
-              <View style={styles.headerSide} />
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.content}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+              }
+              ref={scrollRef}
+              onContentSizeChange={() =>
+                scrollRef.current?.scrollToEnd({ animated: true })
+              }
+            >
+              <View style={styles.header}>
+                <View style={styles.headerSide} />
 
-              <View style={styles.headerCenter}>
-                <Text style={[styles.heading, { color: theme.text }]}>
-                  Ask Nimbus
-                </Text>
+                <View style={styles.headerCenter}>
+                  <Text style={[styles.heading, { color: theme.text }]}>
+                    Ask Nimbus
+                  </Text>
 
-                <View style={styles.currentPill}>
-                  <Text style={[styles.currentText, { color: theme.text }]}>
-                    {Math.round(weatherLocal?.temperature?.degrees ?? 0)}° ·{" "}
-                    {cityLocal} ·{" "}
-                    {weatherLocal?.weatherCondition?.description?.text}
+                  <View style={styles.currentPill}>
+                    <Text style={[styles.currentText, { color: theme.text }]}>
+                      {Math.round(weatherLocal?.temperature?.degrees ?? 0)}° ·{" "}
+                      {cityLocal} ·{" "}
+                      {weatherLocal?.weatherCondition?.description?.text}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  style={styles.headerSide}
+                  onPress={() => setMessages([])}
+                >
+                  <Text style={[styles.clearText, { color: theme.text }]}>
+                    Clear
+                  </Text>
+                </Pressable>
+              </View>
+
+              {messages.map((message, i) => (
+                <View
+                  key={i}
+                  style={[
+                    styles.bubble,
+                    message.role === "user"
+                      ? styles.userBubble
+                      : styles.claudeBubble,
+                  ]}
+                >
+                  <Text style={[styles.bubbleText, { color: theme.text }]}>
+                    {message.content}
                   </Text>
                 </View>
-              </View>
-
-              <Pressable
-                style={styles.headerSide}
-                onPress={() => setMessages([])}
-              >
-                <Text style={[styles.clearText, { color: theme.text }]}>
-                  Clear
-                </Text>
-              </Pressable>
-            </View>
-
-            {messages.map((message, i) => (
-              <View
-                key={i}
-                style={[
-                  styles.bubble,
-                  message.role === "user"
-                    ? styles.userBubble
-                    : styles.claudeBubble,
-                ]}
-              >
-                <Text style={[styles.bubbleText, { color: theme.text }]}>
-                  {message.content}
-                </Text>
-              </View>
-            ))}
-          </ScrollView>
-          <TextInput
-            onChangeText={onChangeText}
-            value={text}
-            style={[styles.inputBar, { color: theme.text }]}
-            placeholderTextColor={theme.text + "70"}
-            placeholder="Ask about the weather"
-            onSubmitEditing={() => sendMessage(text)}
-            returnKeyType="search"
-          />
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </LinearGradient>
+              ))}
+            </ScrollView>
+            <TextInput
+              onChangeText={onChangeText}
+              value={text}
+              style={[styles.inputBar, { color: theme.text }]}
+              placeholderTextColor={theme.text + "70"}
+              placeholder="Ask about the weather"
+              onSubmitEditing={() => sendMessage(text)}
+              returnKeyType="search"
+            />
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </LinearGradient>
+    </SwipeNav>
   );
 }
 

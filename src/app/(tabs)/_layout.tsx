@@ -9,6 +9,7 @@ export default function TabLayout() {
       safeAreaInsets={{ bottom: 0 }}
       screenOptions={{
         headerShown: false,
+        animation: "shift",
         tabBarActiveTintColor: "#0a0c0f",
         tabBarInactiveTintColor: "#151b2171",
         tabBarBackground: () => (

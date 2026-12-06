@@ -3,6 +3,7 @@ import { getSummary } from "@/services/claudeAPI";
 import { FONTS, HERO } from "@/services/fonts";
 import { buildClaudeData, convertDay, formatTime } from "@/services/format";
 import { getStyling } from "@/services/styling";
+import { SwipeNav } from "@/services/SwipeNav";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
@@ -34,19 +35,24 @@ const SEVERITY_RANK: Record<string, number> = {
   MINOR: 3,
 };
 
-function formatEndTime(utcTimestamp: string) {
-  const endDateTime = new Date(utcTimestamp).toLocaleString("en-US", {
-    timeZone: "UTC",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return endDateTime;
-}
-
 const ALERT_TEXT = "#151b21";
 const RAIN_COLOR = "#62a0ca";
+
+// How long a Claude summary is reused before asking for a new one
+const SUMMARY_HOURS = 3;
+const SUMMARY_MAX_AGE = SUMMARY_HOURS * 60 * 60 * 1000;
+
+// Alert end time in the phone's own time zone, e.g. "Dec 2, 12:00 AM"
+function formatEndTime(utcTimestamp: string) {
+  return new Date(utcTimestamp)
+    .toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    })
+    .replace(/\u202F/g, " ");
+}
 
 // Reads the alert title to decide which kind it is
 function alertType(title: string): "warning" | "watch" | "advisory" {
@@ -95,9 +101,6 @@ export default function HomeScreen() {
     refresh,
     alerts,
   } = useWeather();
-
-  const SUMMARY_HOURS = 3;
-  const SUMMARY_MAX_AGE = SUMMARY_HOURS * 60 * 60 * 1000;
 
   const sortedAlerts = [...alerts].sort((a, b) => {
     const typeA = TYPE_RANK[alertType(a.alertTitle?.text)];
@@ -155,7 +158,8 @@ export default function HomeScreen() {
         return;
       }
     }
-    const claudeData = buildClaudeData(weatherDaily, weatherHourly);
+
+    const claudeData = buildClaudeData(weatherDaily, weatherHourly, topAlerts);
     const summaryText = await getSummary(JSON.stringify(claudeData));
     setSummary(summaryText);
 
@@ -167,13 +171,13 @@ export default function HomeScreen() {
     }
   }
 
+  // Runs when the weather first loads and after every refresh
   useEffect(() => {
     if (!weatherDaily) return;
     makeSummary();
-  }, [weatherDaily]);
+  }, [weatherDaily, weatherHourly]);
 
   const onRefresh = async () => {
-    makeSummary();
     setRefreshing(true);
     await refresh();
     setRefreshing(false);
@@ -185,198 +189,201 @@ export default function HomeScreen() {
   const theme = getStyling(weather?.weatherCondition?.type, weather?.isDaytime);
 
   return (
-    <LinearGradient
-      colors={theme.colors}
-      locations={[0, 0.45, 1]}
-      style={styles.gradient}
-    >
-      <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
-        >
-          <Text style={[styles.city, { color: theme.text }]}>
-            {city}, {state}
-          </Text>
-          <Text style={[styles.update, { color: theme.text }]}>
-            Last updated: {formatCurrentTime(weather?.currentTime)}
-          </Text>
-          <View style={styles.heroRow}>
-            <Text style={[styles.hero, { color: theme.text }]}>
-              {Math.round(weather?.temperature?.degrees ?? 0)}
+    <SwipeNav>
+      <LinearGradient
+        colors={theme.colors}
+        locations={[0, 0.45, 1]}
+        style={styles.gradient}
+      >
+        <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.content}
+            refreshControl={
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+            }
+          >
+            <Text style={[styles.city, { color: theme.text }]}>
+              {city}, {state}
             </Text>
-            <Text
-              style={[styles.hero, styles.heroDegree, { color: theme.text }]}
-            >
-              °
+            <Text style={[styles.update, { color: theme.text }]}>
+              Last updated: {formatCurrentTime(weather?.currentTime)}
             </Text>
-          </View>
-          <Text style={[styles.condition, { color: theme.text }]}>
-            {weather?.weatherCondition?.description?.text}
-          </Text>
-          <View style={styles.rangeRow}>
-            <Text style={[styles.range, { color: theme.text + "D9" }]}>
-              High:{" "}
-              {Math.round(
-                weatherDaily?.forecastDays?.[0]?.maxTemperature?.degrees,
-              )}
-              °
-            </Text>
-            <Text style={[styles.range, { color: theme.text + "D9" }]}>
-              Low:{" "}
-              {Math.round(
-                weatherDaily?.forecastDays?.[0]?.minTemperature?.degrees,
-              )}
-              °
-            </Text>
-            <Text style={[styles.range, { color: theme.text + "D9" }]}>
-              Feels like: {Math.round(weather?.feelsLikeTemperature?.degrees)}°
-            </Text>
-          </View>
-          <Text style={[styles.body, { color: theme.text }]}>
-            {summary ?? "Loading Forecast..."}
-          </Text>
-          <View style={styles.inputRow}>
-            <TextInput
-              value={text}
-              onChangeText={onChangeText}
-              onSubmitEditing={() => {
-                if (!text) return;
-                router.navigate({
-                  pathname: "/chat",
-                  params: { question: text },
-                });
-                onChangeText("");
-              }}
-              style={[styles.aiBar, { color: theme.text }]}
-              placeholderTextColor={theme.text + "70"}
-              placeholder="Ask about the weather"
-            />
-
-            <Pressable
-              style={styles.radarButton}
-              onPress={() => router.navigate("/details")}
-            >
-              <Text style={[styles.buttonText, { color: theme.text }]}>
-                Details
+            <View style={styles.heroRow}>
+              <Text style={[styles.hero, { color: theme.text }]}>
+                {Math.round(weather?.temperature?.degrees ?? 0)}
               </Text>
-            </Pressable>
-          </View>
+              <Text
+                style={[styles.hero, styles.heroDegree, { color: theme.text }]}
+              >
+                °
+              </Text>
+            </View>
+            <Text style={[styles.condition, { color: theme.text }]}>
+              {weather?.weatherCondition?.description?.text}
+            </Text>
+            <View style={styles.rangeRow}>
+              <Text style={[styles.range, { color: theme.text + "D9" }]}>
+                High:{" "}
+                {Math.round(
+                  weatherDaily?.forecastDays?.[0]?.maxTemperature?.degrees,
+                )}
+                °
+              </Text>
+              <Text style={[styles.range, { color: theme.text + "D9" }]}>
+                Low:{" "}
+                {Math.round(
+                  weatherDaily?.forecastDays?.[0]?.minTemperature?.degrees,
+                )}
+                °
+              </Text>
+              <Text style={[styles.range, { color: theme.text + "D9" }]}>
+                Feels like: {Math.round(weather?.feelsLikeTemperature?.degrees)}
+                °
+              </Text>
+            </View>
+            <Text style={[styles.body, { color: theme.text }]}>
+              {summary ?? "Loading Forecast..."}
+            </Text>
+            <View style={styles.inputRow}>
+              <TextInput
+                value={text}
+                onChangeText={onChangeText}
+                onSubmitEditing={() => {
+                  if (!text) return;
+                  router.navigate({
+                    pathname: "/chat",
+                    params: { question: text },
+                  });
+                  onChangeText("");
+                }}
+                style={[styles.aiBar, { color: theme.text }]}
+                placeholderTextColor={theme.text + "70"}
+                placeholder="Ask about the weather"
+              />
 
-          {alerts.length > 0 && (
-            <View style={styles.alertList}>
-              {topAlerts.map((alert: any) => {
-                const type = alertType(alert.alertTitle?.text);
+              <Pressable
+                style={styles.radarButton}
+                onPress={() => router.navigate("/details")}
+              >
+                <Text style={[styles.buttonText, { color: theme.text }]}>
+                  Details
+                </Text>
+              </Pressable>
+            </View>
 
-                return (
-                  <View
-                    key={alert.alertId}
-                    style={[
-                      styles.alertCard,
-                      { backgroundColor: ALERT_COLORS[type] },
-                    ]}
-                  >
-                    <View style={styles.alertTopRow}>
-                      <MaterialCommunityIcons
-                        name="alert-outline"
-                        size={16}
-                        color={ALERT_TEXT}
-                      />
-                      <Text style={styles.alertLabel}>
-                        {type.toUpperCase()}
+            {alerts.length > 0 && (
+              <View style={styles.alertList}>
+                {topAlerts.map((alert: any) => {
+                  const type = alertType(alert.alertTitle?.text);
+
+                  return (
+                    <View
+                      key={alert.alertId}
+                      style={[
+                        styles.alertCard,
+                        { backgroundColor: ALERT_COLORS[type] },
+                      ]}
+                    >
+                      <View style={styles.alertTopRow}>
+                        <MaterialCommunityIcons
+                          name="alert-outline"
+                          size={16}
+                          color={ALERT_TEXT}
+                        />
+                        <Text style={styles.alertLabel}>
+                          {type.toUpperCase()}
+                        </Text>
+                        <Text style={styles.alertTime}>
+                          Ending {formatEndTime(alert.expirationTime)}
+                        </Text>
+                      </View>
+
+                      <Text style={styles.alertTitle}>
+                        {alert.alertTitle?.text}
                       </Text>
-                      <Text style={styles.alertTime}>
-                        Ending {formatEndTime(alert.expirationTime)}
+
+                      <Text style={styles.alertDescription} numberOfLines={2}>
+                        {briefDescription(alert.description)}
                       </Text>
                     </View>
+                  );
+                })}
+                {extraCount > 0 && (
+                  <Text style={[styles.alertMore, { color: theme.text }]}>
+                    +{extraCount} more alert{extraCount > 1 ? "s" : ""}
+                  </Text>
+                )}
+              </View>
+            )}
 
-                    <Text style={styles.alertTitle}>
-                      {alert.alertTitle?.text}
+            <View style={styles.hourlyCard}>
+              <Text style={[styles.cardLabel, { color: theme.text }]}>
+                HOURLY
+              </Text>
+              <View style={{ flexDirection: "row", gap: 6, paddingTop: 10 }}>
+                {hours.map((hour: any) => (
+                  <View key={hour.time} style={styles.hourCol}>
+                    <Text style={[styles.hourText, { color: theme.text }]}>
+                      {hour.temp}°
                     </Text>
-
-                    <Text style={styles.alertDescription} numberOfLines={2}>
-                      {briefDescription(alert.description)}
+                    <View
+                      style={[
+                        styles.bar,
+                        {
+                          backgroundColor: getStyling(hour.condition).colors[0],
+                          height:
+                            30 +
+                            ((hour.temp - minTemp) / (maxTemp - minTemp)) * 66,
+                        },
+                      ]}
+                    />
+                    <Text style={[styles.hourText, { color: theme.text }]}>
+                      {hour.time}
                     </Text>
                   </View>
-                );
-              })}
-              {extraCount > 0 && (
-                <Text style={[styles.alertMore, { color: theme.text }]}>
-                  +{extraCount} more alert{extraCount > 1 ? "s" : ""}
-                </Text>
-              )}
+                ))}
+              </View>
             </View>
-          )}
 
-          <View style={styles.hourlyCard}>
-            <Text style={[styles.cardLabel, { color: theme.text }]}>
-              HOURLY
-            </Text>
-            <View style={{ flexDirection: "row", gap: 6, paddingTop: 10 }}>
-              {hours.map((hour: any) => (
-                <View key={hour.time} style={styles.hourCol}>
-                  <Text style={[styles.hourText, { color: theme.text }]}>
-                    {hour.temp}°
+            <View style={styles.dailyCard}>
+              <Text style={[styles.cardLabel, { color: theme.text }]}>
+                7 DAY FORECAST
+              </Text>
+              {days.map((day: any, i: number) => (
+                <View
+                  key={day.dayName}
+                  style={[
+                    styles.dayRow,
+                    { borderBottomColor: theme.text + "80" },
+                    i === days.length - 1 && { borderBottomWidth: 0 },
+                  ]}
+                >
+                  <Text style={[styles.dayName, { color: theme.text }]}>
+                    {day.dayName}
                   </Text>
-                  <View
-                    style={[
-                      styles.bar,
-                      {
-                        backgroundColor: getStyling(hour.condition).colors[0],
-                        height:
-                          30 +
-                          ((hour.temp - minTemp) / (maxTemp - minTemp)) * 66,
-                      },
-                    ]}
-                  />
-                  <Text style={[styles.hourText, { color: theme.text }]}>
-                    {hour.time}
+                  <Text style={[styles.dayCondition, { color: theme.text }]}>
+                    {day.condition}
+                  </Text>
+                  {day.rainPercent > 15 && (
+                    <Text style={styles.dayRain}>
+                      {Math.round(day.rainPercent / 5) * 5}%
+                    </Text>
+                  )}
+                  <Text style={[styles.dayHigh, { color: theme.text }]}>
+                    {day.tempHigh}°
+                  </Text>
+                  <Text style={[styles.dayLow, { color: theme.text }]}>
+                    {day.tempLow}°
                   </Text>
                 </View>
               ))}
             </View>
-          </View>
-
-          <View style={styles.dailyCard}>
-            <Text style={[styles.cardLabel, { color: theme.text }]}>
-              7 DAY FORECAST
-            </Text>
-            {days.map((day: any, i: number) => (
-              <View
-                key={day.dayName}
-                style={[
-                  styles.dayRow,
-                  { borderBottomColor: theme.text + "80" },
-                  i === days.length - 1 && { borderBottomWidth: 0 },
-                ]}
-              >
-                <Text style={[styles.dayName, { color: theme.text }]}>
-                  {day.dayName}
-                </Text>
-                <Text style={[styles.dayCondition, { color: theme.text }]}>
-                  {day.condition}
-                </Text>
-                {day.rainPercent > 15 && (
-                  <Text style={styles.dayRain}>
-                    {Math.round(day.rainPercent / 5) * 5}%
-                  </Text>
-                )}
-                <Text style={[styles.dayHigh, { color: theme.text }]}>
-                  {day.tempHigh}°
-                </Text>
-                <Text style={[styles.dayLow, { color: theme.text }]}>
-                  {day.tempLow}°
-                </Text>
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    </LinearGradient>
+          </ScrollView>
+        </SafeAreaView>
+      </LinearGradient>
+    </SwipeNav>
   );
 }
 
@@ -521,6 +528,12 @@ const styles = StyleSheet.create({
     color: ALERT_TEXT,
     opacity: 0.85,
   },
+  alertMore: {
+    fontFamily: FONTS.medium,
+    fontSize: 13,
+    opacity: 0.8,
+    paddingLeft: 4,
+  },
 
   hourlyCard: {
     alignSelf: "stretch",
@@ -586,11 +599,5 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.light,
     fontSize: 17,
     fontVariant: ["tabular-nums"],
-  },
-  alertMore: {
-    fontFamily: FONTS.medium,
-    fontSize: 13,
-    opacity: 0.8,
-    paddingLeft: 4,
   },
 });
