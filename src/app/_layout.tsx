@@ -1,10 +1,22 @@
-import { WeatherProvider } from "@/context/WeatherContext";
+import { useWeather, WeatherProvider } from "@/context/WeatherContext";
+import AnimatedSplash from "@/services/AnimatedSplash";
 import { FONT_FILES } from "@/services/fonts";
 import { useFonts } from "expo-font";
-import { Stack } from "expo-router";
+import { SplashScreen, Stack } from "expo-router";
+import { useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 
+function SplashGate() {
+  const { current } = useWeather();
+  const [show, setShow] = useState(true);
+
+  if (!show) return null;
+
+  return <AnimatedSplash ready={!!current} onFinish={() => setShow(false)} />;
+}
+
+SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   const [fontsLoaded] = useFonts(FONT_FILES);
 
@@ -20,6 +32,7 @@ export default function RootLayout() {
               options={{ headerShown: false, title: "Details" }}
             />
           </Stack>
+          <SplashGate />
         </WeatherProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
