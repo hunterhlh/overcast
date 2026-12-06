@@ -31,9 +31,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "backgroundColor": "#152033",
+          "image": "./assets/images/splash-cloud.png",
+          "imageWidth": 200
         }
       ],
       "expo-maps",
@@ -61,7 +61,7 @@
     },
     "owner": "hunterhlh",
     "runtimeVersion": {
-      "policy": "appVersion"
+      "policy": "fingerprint"
     },
     "updates": {
       "url": "https://u.expo.dev/0a54068e-5752-4ea5-9c1e-97abaeae0a1f"
