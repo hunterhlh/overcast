@@ -3,9 +3,8 @@ import { getCityLocation } from "@/services/location";
 import { getStyling } from "@/services/styling";
 import { SwipeNav } from "@/services/SwipeNav";
 import { getCurrentWeather } from "@/services/weatherAPI";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -31,11 +30,11 @@ export default function Locations() {
     lat: latLocal,
     lon: lonLocal,
     refresh,
+    savedPlaces,
+    setSavedPlaces,
   } = useWeather();
 
   const [refreshing, setRefreshing] = useState(false);
-
-  const [hasLoaded, setHasLoaded] = useState(false);
 
   const [weather, setWeatherCurrent] = useState<any>(null);
 
@@ -49,8 +48,6 @@ export default function Locations() {
   const pageBackground = isDay ? "#f5f5f5" : "#1f2226";
   const searchBackground = isDay ? "#ffffff" : "rgba(255, 255, 255, 0.08)";
   const pageText = isDay ? "#151b21" : "#ebeff4";
-
-  const [places, setPlaces] = useState<any[]>([]);
 
   const theme = getStyling(
     weatherDataLocal?.weatherCondition?.type,
@@ -80,38 +77,20 @@ export default function Locations() {
       low: weatherData?.daily?.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
     };
 
-    setPlaces([...places, newPlace]);
+    setSavedPlaces((prev: any[]) => [...prev, newPlace]);
     onChangeText("");
   }
 
   function removePlace(placeToRemove: any) {
-    const updatedPlaces = places.filter(
-      (place) =>
-        !(
-          place.city === placeToRemove.city &&
-          place.state === placeToRemove.state
-        ),
+    setSavedPlaces((prev: any[]) =>
+      prev.filter(
+        (place) =>
+          !(
+            place.city === placeToRemove.city &&
+            place.state === placeToRemove.state
+          ),
+      ),
     );
-    setPlaces(updatedPlaces);
-  }
-
-  async function load() {
-    const currentPlace = {
-      city: cityLocal,
-      state: stateLocal,
-      lat: latLocal,
-      lng: lonLocal,
-      weather: weatherDataLocal,
-      condition: weatherDataLocal?.weatherCondition?.text,
-      high: weatherDaily.forecastDays?.[0]?.maxTemperature?.degrees ?? 0,
-      low: weatherDaily.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
-      isCurrent: true,
-    };
-
-    setPlaces((prev) => [
-      currentPlace,
-      ...prev.filter((place) => !place.isCurrent),
-    ]);
   }
 
   const onRefresh = async () => {
@@ -120,53 +99,19 @@ export default function Locations() {
     setRefreshing(false);
   };
 
-  useEffect(() => {
-    if (!weatherDataLocal) return;
-    load();
-  }, [weatherDataLocal, weatherDaily]);
+  const currentPlace = {
+    city: cityLocal,
+    state: stateLocal,
+    lat: latLocal,
+    lng: lonLocal,
+    weather: weatherDataLocal,
+    condition: weatherDataLocal?.weatherCondition?.text,
+    high: weatherDaily?.forecastDays?.[0]?.maxTemperature?.degrees ?? 0,
+    low: weatherDaily?.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
+    isCurrent: true,
+  };
 
-  useEffect(() => {
-    if (!hasLoaded) return;
-
-    const toSave = places
-      .filter((place) => !place.isCurrent)
-      .map((place) => ({
-        city: place.city,
-        state: place.state,
-        lat: place.lat,
-        lng: place.lng,
-      }));
-
-    AsyncStorage.setItem("savedPlaces", JSON.stringify(toSave));
-  }, [places]);
-
-  useEffect(() => {
-    async function loadSaved() {
-      const saved = await AsyncStorage.getItem("savedPlaces");
-      const savedPlaces = saved ? JSON.parse(saved) : [];
-
-      const withWeather = await Promise.all(
-        savedPlaces.map(async (place: any) => {
-          const weatherData = await getCurrentWeather(place.lat, place.lng);
-          return {
-            ...place,
-            weather: weatherData.current,
-            high:
-              weatherData.daily?.forecastDays?.[0]?.maxTemperature?.degrees ??
-              0,
-            low:
-              weatherData.daily?.forecastDays?.[0]?.minTemperature?.degrees ??
-              0,
-          };
-        }),
-      );
-
-      setPlaces((prev) => [...prev.filter((p) => p.isCurrent), ...withWeather]);
-      setHasLoaded(true);
-    }
-
-    loadSaved();
-  }, []);
+  const places = [currentPlace, ...savedPlaces];
 
   if (!weatherDataLocal || !cityLocal || !stateLocal) {
     return (

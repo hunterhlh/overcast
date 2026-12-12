@@ -3,22 +3,22 @@ import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Animated, {
-    Easing,
-    interpolate,
-    useAnimatedStyle,
-    useSharedValue,
-    withDelay,
-    withRepeat,
-    withTiming,
+  Easing,
+  interpolate,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withTiming,
 } from "react-native-reanimated";
 import Svg, {
-    Circle,
-    Defs,
-    G,
-    RadialGradient,
-    Rect,
-    Stop,
-    LinearGradient as SvgGradient,
+  Circle,
+  Defs,
+  G,
+  RadialGradient,
+  Rect,
+  Stop,
+  LinearGradient as SvgGradient,
 } from "react-native-svg";
 
 // Colors
@@ -28,7 +28,7 @@ const TEXT = "#151b21";
 
 // Timing
 const CLOUD_SIZE = 200; // must match imageWidth in app.json so the handoff is seamless
-const MIN_RAIN_MS = 1400; // always rain at least this long
+const MIN_RAIN_MS = 700; // always rain at least this long
 const MAX_WAIT_MS = 6000; // if weather never loads, move on anyway
 
 type Props = {
@@ -143,23 +143,23 @@ export default function AnimatedSplash({ ready, onFinish }: Props) {
     if (!rainedEnough || !(ready || gaveUp)) return;
 
     const smooth = Easing.out(Easing.cubic);
-    rain.value = withTiming(0, { duration: 400 });
-    day.value = withTiming(1, { duration: 900, easing: smooth });
+    rain.value = withTiming(0, { duration: 250 });
+    day.value = withTiming(1, { duration: 600, easing: smooth });
     sun.value = withDelay(
-      200,
-      withTiming(1, { duration: 900, easing: Easing.out(Easing.back(1.4)) }),
+      100,
+      withTiming(1, { duration: 600, easing: Easing.out(Easing.back(1.4)) }),
     );
     lift.value = withDelay(
-      400,
-      withTiming(1, { duration: 600, easing: smooth }),
+      250,
+      withTiming(1, { duration: 450, easing: smooth }),
     );
     title.value = withDelay(
-      650,
-      withTiming(1, { duration: 600, easing: smooth }),
+      400,
+      withTiming(1, { duration: 450, easing: smooth }),
     );
-    fadeOut.value = withDelay(1900, withTiming(0, { duration: 350 }));
+    fadeOut.value = withDelay(1200, withTiming(0, { duration: 250 }));
 
-    const doneTimer = setTimeout(onFinish, 2300);
+    const doneTimer = setTimeout(onFinish, 1500);
     return () => clearTimeout(doneTimer);
   }, [ready, rainedEnough, gaveUp]);
 
