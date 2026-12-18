@@ -1,8 +1,12 @@
-export async function getCurrentWeather(lat: number, long: number) {
+export async function getCurrentWeather(
+  lat: number,
+  long: number,
+  units = "IMPERIAL",
+) {
   const urlCurrent =
     `https://weather.googleapis.com/v1/currentConditions:lookup` +
     `?key=${process.env.EXPO_PUBLIC_WEATHER_API_KEY}` +
-    `&location.latitude=${lat}&location.longitude=${long}&units_system=IMPERIAL`;
+    `&location.latitude=${lat}&location.longitude=${long}&units_system=${units}`;
 
   const res = await fetch(urlCurrent);
   const data = await res.json();
