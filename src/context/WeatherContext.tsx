@@ -5,6 +5,27 @@ import { createContext, useContext, useEffect, useState } from "react";
 
 const WeatherContext = createContext<any>(null);
 
+// Days before today get dropped (Google's "day" runs 7 AM to 7 AM)
+function isTodayOrLater(day: any) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const date = new Date(
+    day.displayDate.year,
+    day.displayDate.month - 1,
+    day.displayDate.day,
+  );
+  return date >= today;
+}
+
+// Alerts that have expired, or that say they ended early, get dropped
+function isActiveAlert(a: any) {
+  const stillActive = new Date(a.expirationTime) > new Date();
+  const text = a.description?.toLowerCase() ?? "";
+  const endedEarly =
+    text.includes("allowed to expire") || text.includes("has been cancelled");
+  return stillActive && !endedEarly;
+}
+
 export function WeatherProvider({ children }: { children: React.ReactNode }) {
   const [current, setCurrent] = useState<any>(null);
   const [hourly, setHourly] = useState<any>(null);
@@ -18,15 +39,13 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
   const [savedPlaces, setSavedPlaces] = useState<any[]>([]);
   const [placesLoaded, setPlacesLoaded] = useState(false);
 
-  function isTodayOrLater(day: any) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const date = new Date(
-      day.displayDate.year,
-      day.displayDate.month - 1,
-      day.displayDate.day,
-    );
-    return date >= today;
+  // "IMPERIAL" (°F, mph) or "METRIC" (°C, km/h)
+  const [units, setUnitsState] = useState("IMPERIAL");
+  const [unitsLoaded, setUnitsLoaded] = useState(false);
+
+  function setUnits(value: string) {
+    setUnitsState(value);
+    AsyncStorage.setItem("units", value);
   }
 
   async function loadSaved() {
@@ -35,14 +54,19 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
 
     const withWeather = await Promise.all(
       list.map(async (place: any) => {
-        const weatherData = await getCurrentWeather(place.lat, place.lng);
+        const weatherData = await getCurrentWeather(
+          place.lat,
+          place.lng,
+          units,
+        );
+        const days = (weatherData.daily?.forecastDays ?? []).filter(
+          isTodayOrLater,
+        );
         return {
           ...place,
           weather: weatherData.current,
-          high:
-            weatherData.daily?.forecastDays?.[0]?.maxTemperature?.degrees ?? 0,
-          low:
-            weatherData.daily?.forecastDays?.[0]?.minTemperature?.degrees ?? 0,
+          high: days[0]?.maxTemperature?.degrees ?? 0,
+          low: days[0]?.minTemperature?.degrees ?? 0,
         };
       }),
     );
@@ -63,6 +87,7 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
     const weatherData = await getCurrentWeather(
       cords.locat.latitude,
       cords.locat.longitude,
+      units,
     );
     setCurrent(weatherData.current);
     setHourly(weatherData.hourly);
@@ -72,9 +97,25 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
         .filter(isTodayOrLater)
         .slice(0, 7),
     });
-    setAlerts(weatherData.alerts);
+    setAlerts((weatherData.alerts ?? []).filter(isActiveAlert));
   }
 
+  // Read the saved units once, at startup
+  useEffect(() => {
+    AsyncStorage.getItem("units").then((saved) => {
+      if (saved) setUnitsState(saved);
+      setUnitsLoaded(true);
+    });
+  }, []);
+
+  // Load the weather once the units are known, and again whenever they change
+  useEffect(() => {
+    if (!unitsLoaded) return;
+    load();
+    loadSaved();
+  }, [units, unitsLoaded]);
+
+  // Save the list of places whenever it changes
   useEffect(() => {
     if (!placesLoaded) return;
 
@@ -87,11 +128,6 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
 
     AsyncStorage.setItem("savedPlaces", JSON.stringify(toSave));
   }, [savedPlaces, placesLoaded]);
-
-  useEffect(() => {
-    load();
-    loadSaved();
-  }, []);
 
   return (
     <WeatherContext.Provider
@@ -106,6 +142,8 @@ export function WeatherProvider({ children }: { children: React.ReactNode }) {
         alerts,
         savedPlaces,
         setSavedPlaces,
+        units,
+        setUnits,
         refresh: () => Promise.all([load(), loadSaved()]),
       }}
     >

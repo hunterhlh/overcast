@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     paddingTop: 16,
     paddingHorizontal: 24,
-    paddingBottom: 40,
+    paddingBottom: 130,
   },
   places: {
     fontFamily: FONT,

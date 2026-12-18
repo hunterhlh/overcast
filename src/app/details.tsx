@@ -1,121 +1,285 @@
 import { useWeather } from "@/context/WeatherContext";
+import { FONTS } from "@/services/fonts";
 import { getStyling } from "@/services/styling";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { router } from "expo-router";
+import { ReactNode } from "react";
 import {
   ActivityIndicator,
-  Platform,
-  RefreshControl,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Circle, G, Line, Path, Text as SvgText } from "react-native-svg";
 
-const FONT = Platform.select({ ios: "Helvetica Neue", android: "sans-serif" });
+// ---------- Plain-English helpers ----------
 
-const formatCurrentTime = (currentTime: string) => {
-  //Function, using arrow syntax
-  return new Date(currentTime)
-    .toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    })
+// 0-360 degrees -> "NW", "SSE", etc.
+const DIRECTIONS = [
+  "N",
+  "NNE",
+  "NE",
+  "ENE",
+  "E",
+  "ESE",
+  "SE",
+  "SSE",
+  "S",
+  "SSW",
+  "SW",
+  "WSW",
+  "W",
+  "WNW",
+  "NW",
+  "NNW",
+];
+function compassDirection(degrees: number) {
+  return DIRECTIONS[Math.round(degrees / 22.5) % 16];
+}
+
+function feelsLikeText(temp: number, feels: number, wind: number) {
+  const diff = Math.round(feels - temp);
+  if (Math.abs(diff) < 3) return "Pretty close to the actual temperature.";
+  if (diff < 0 && wind >= 10)
+    return `Wind makes it feel ${Math.abs(diff)}° colder than it is.`;
+  if (diff < 0) return `Feels ${Math.abs(diff)}° colder than it is.`;
+  return `Humidity makes it feel ${diff}° warmer.`;
+}
+
+function uvInfo(uv: number) {
+  if (uv <= 2) return { word: "Low", tip: "No sunscreen needed today." };
+  if (uv <= 5)
+    return { word: "Moderate", tip: "Sunscreen if you're out a while." };
+  if (uv <= 7)
+    return { word: "High", tip: "Sunscreen and shade around midday." };
+  if (uv <= 10)
+    return { word: "Very High", tip: "Limit time in the midday sun." };
+  return { word: "Extreme", tip: "Avoid the sun around midday." };
+}
+
+function humidityText(humidity: number, dewPoint: number, temp: number) {
+  // Cool weather: humidity % is what you feel (damp vs dry)
+  if (temp < 60) {
+    if (humidity >= 85) return "Damp and raw.";
+    if (humidity >= 65) return "A little damp.";
+    if (humidity >= 35) return "Comfortable.";
+    return "Dry air. Grab the lotion.";
+  }
+
+  // Warm weather: dew point is what you feel (comfy vs sticky)
+  if (dewPoint < 55) return "Comfortable.";
+  if (dewPoint < 62) return "A little humid.";
+  if (dewPoint < 68) return "Sticky.";
+  return "Muggy and gross.";
+}
+
+function pressureTrend(now: number, later: number) {
+  const diff = later - now;
+  if (diff > 3)
+    return { arrow: "↑", text: "Rising fast. Clearer, drier air moving in." };
+  if (diff > 1)
+    return { arrow: "↑", text: "Rising. Weather should settle down." };
+  if (diff < -3)
+    return {
+      arrow: "↓",
+      text: "Falling fast. A storm or front may be coming.",
+    };
+  if (diff < -1)
+    return { arrow: "↓", text: "Falling. Clouds or rain may be on the way." };
+  return { arrow: "→", text: "Holding steady. No big changes coming." };
+}
+
+function visibilityText(miles: number) {
+  if (miles >= 10) return "Perfectly clear.";
+  if (miles >= 5) return "A little hazy.";
+  if (miles >= 1) return "Hazy. Take it easy driving.";
+  return "Very low. Fog or heavy rain.";
+}
+
+function rainText(percent: number) {
+  if (percent < 20) return "No umbrella needed.";
+  if (percent < 50) return "Maybe toss an umbrella in the car.";
+  return "Bring an umbrella.";
+}
+
+function cloudText(percent: number) {
+  if (percent < 20) return "Clear skies.";
+  if (percent < 50) return "Mostly blue sky.";
+  if (percent < 80) return "Pretty cloudy.";
+  return "Gray all over.";
+}
+
+function formatClock(iso: string) {
+  return new Date(iso)
+    .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
     .replace(/\u202F/g, " ");
+}
+
+function formatLength(ms: number) {
+  const totalMinutes = Math.round(ms / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours} hr ${minutes} min`;
+}
+
+// ---------- Card and visuals ----------
+
+type CardProps = {
+  icon: keyof typeof MaterialCommunityIcons.glyphMap;
+  label: string;
+  value?: string;
+  unit?: string;
+  description?: string;
+  color: string;
+  wide?: boolean;
+  side?: ReactNode; // something to show to the right of the value
+  children?: ReactNode; // something to show under the value
 };
 
-function DetailCardComponent({
-  // Function / Component, a funtion but passes back JSX rather than a value
-  title,
+function DetailCard({
+  icon,
+  label,
   value,
+  unit,
   description,
-  theme,
-}: {
-  title: string;
-  value: string;
-  description: string;
-  theme: any;
-}) {
+  color,
+  wide,
+  side,
+  children,
+}: CardProps) {
   return (
-    <View style={styles.dataCard}>
-      <Text style={[styles.titleFormat, { color: theme.text }]}>{title}</Text>
-      <Text style={[styles.valueFormat, { color: theme.text }]}>{value}</Text>
-      <Text style={[styles.descriptionFormat, { color: theme.text }]}>
-        {description}
-      </Text>
+    <View style={[styles.card, wide && styles.cardWide]}>
+      <View style={styles.labelRow}>
+        <MaterialCommunityIcons name={icon} size={15} color={color} />
+        <Text style={[styles.label, { color }]}>{label}</Text>
+      </View>
+
+      {value !== undefined && (
+        <View style={styles.valueRow}>
+          <Text style={[styles.value, { color }]}>
+            {value}
+            {unit ? <Text style={styles.unit}> {unit}</Text> : null}
+          </Text>
+          {side}
+        </View>
+      )}
+
+      {children}
+
+      {description ? (
+        <Text style={[styles.description, { color }]}>{description}</Text>
+      ) : null}
     </View>
   );
 }
 
-function uvLabel(uv: number) {
-  if (uv <= 2) return "Low";
-  if (uv <= 5) return "Moderate";
-  if (uv <= 7) return "High";
-  if (uv <= 10) return "Very high";
-  return "Extreme";
+function Compass({ degrees, color }: { degrees: number; color: string }) {
+  // Weather reports where wind comes FROM, so the arrow points the other way
+  return (
+    <Svg width={54} height={54} viewBox="0 0 54 54">
+      <Circle
+        cx={27}
+        cy={27}
+        r={24}
+        fill="none"
+        stroke={color + "40"}
+        strokeWidth={2}
+      />
+      <SvgText
+        x={27}
+        y={11}
+        fontSize={8}
+        fontWeight="700"
+        textAnchor="middle"
+        fill={color}
+      >
+        N
+      </SvgText>
+      <G rotation={degrees + 180} origin="27, 27">
+        <Path d="M27 9 L32 27 L27 24 L22 27 Z" fill={color} />
+      </G>
+    </Svg>
+  );
 }
 
-function pressureLabel(pressure: number) {
-  if (pressure <= 980) return "Very Low Pressure";
-  if (pressure <= 1009) return "Low Pressure";
-  if (pressure <= 1022) return "Normal Pressure";
-  if (pressure <= 1035) return "High Pressure";
-  else return "Extremly High Pressure";
+function UvBar({ uv }: { uv: number }) {
+  const percent = Math.min(uv / 11, 1) * 100;
+  return (
+    <View style={styles.uvWrap}>
+      <LinearGradient
+        colors={["#5fc77a", "#e3d24a", "#eb9a4b", "#eb6b6b", "#9a6be0"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.uvBar}
+      />
+      <View style={[styles.uvDot, { left: `${percent}%` }]} />
+    </View>
+  );
 }
 
-function visibilityLabel(visibility: number) {
-  if (visibility <= 0.25) return "Dense Fog";
-  if (visibility <= 1) return "Foggy";
-  if (visibility <= 3) return "Hazy";
-  if (visibility <= 5) return "Light Haze";
-  if (visibility <= 9.99) return "Good Visibility";
-  else return "Clear Visibility";
+function SunArc({ progress, color }: { progress: number; color: string }) {
+  // The sun's path is a curve from P0 (sunrise) through P1 (high point) to P2 (sunset)
+  const p0 = { x: 10, y: 80 };
+  const p1 = { x: 155, y: -20 };
+  const p2 = { x: 300, y: 80 };
+  const t = progress;
+
+  // Where the sun is on that curve right now
+  const sunX = (1 - t) ** 2 * p0.x + 2 * t * (1 - t) * p1.x + t ** 2 * p2.x;
+  const sunY = (1 - t) ** 2 * p0.y + 2 * t * (1 - t) * p1.y + t ** 2 * p2.y;
+
+  // The control point for the part of the curve the sun has already traveled
+  const c = { x: p0.x + t * (p1.x - p0.x), y: p0.y + t * (p1.y - p0.y) };
+
+  return (
+    <Svg width="100%" height={90} viewBox="0 0 310 90">
+      <Path
+        d={`M${p0.x} ${p0.y} Q${p1.x} ${p1.y} ${p2.x} ${p2.y}`}
+        stroke={color + "40"}
+        strokeWidth={2}
+        strokeDasharray="4 5"
+        fill="none"
+      />
+      {t > 0 && (
+        <Path
+          d={`M${p0.x} ${p0.y} Q${c.x} ${c.y} ${sunX} ${sunY}`}
+          stroke="#e3a33b"
+          strokeWidth={3}
+          fill="none"
+        />
+      )}
+      <Line
+        x1={0}
+        y1={80}
+        x2={310}
+        y2={80}
+        stroke={color + "33"}
+        strokeWidth={1}
+      />
+      {t > 0 && t < 1 && (
+        <Circle
+          cx={sunX}
+          cy={sunY}
+          r={9}
+          fill="#ffd27a"
+          stroke="#ffffff"
+          strokeWidth={3}
+        />
+      )}
+    </Svg>
+  );
 }
 
-function cloudLabel(clouds: number) {
-  if (clouds <= 10) return "Clear Skies";
-  if (clouds <= 30) return "Mostly Clear";
-  if (clouds <= 60) return "Partly Cloudy";
-  if (clouds <= 90) return "Mostly Cloudy";
-  else return "Overcast";
-}
-
-function rainLabel(rain: number) {
-  if (rain <= 10) return "Unlikely";
-  if (rain <= 30) return "Slight Chance";
-  if (rain <= 50) return "Possible";
-  if (rain <= 70) return "Likely";
-  else return "Likely";
-}
-
-const SHORT_DIRECTION: Record<string, string> = {
-  //Object, just stores the data, holds a list of pairs
-  NORTH: "North",
-  NORTHEAST: "NorthEast",
-  EAST: "East",
-  SOUTHEAST: "SouthEast",
-  SOUTH: "South",
-  SOUTHWEST: "SouthWest",
-  WEST: "West",
-  NORTHWEST: "NorthWest",
-};
+// ---------- Screen ----------
 
 export default function Details() {
-  const { current: weather, city, state, refresh } = useWeather();
+  const { current, hourly, daily, city, state } = useWeather();
 
-  const [refreshing, setRefreshing] = useState(false);
-
-  const theme = getStyling(weather?.weatherCondition?.type, weather?.isDaytime);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await refresh();
-    setRefreshing(false);
-  };
-
-  if (!weather) {
+  if (!current) {
     return (
       <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
         <ActivityIndicator />
@@ -123,99 +287,182 @@ export default function Details() {
     );
   }
 
+  const theme = getStyling(current.weatherCondition?.type, current.isDaytime);
+  const color = theme.text;
+
+  // Feels like
+  const temp = current.temperature?.degrees ?? 0;
+  const feels = current.feelsLikeTemperature?.degrees ?? temp;
+
+  // Wind
+  const windSpeed = Math.round(current.wind?.speed?.value ?? 0);
+  const windGust = Math.round(current.wind?.gust?.value ?? 0);
+  const windDegrees = current.wind?.direction?.degrees ?? 0;
+
+  // UV
+  const uv = current.uvIndex ?? 0;
+  const uvDetails = uvInfo(uv);
+
+  // Humidity
+  const humidity = current.relativeHumidity ?? 0;
+  const dewPoint = Math.round(current.dewPoint?.degrees ?? 0);
+
+  // Pressure: now vs 3 hours from now
+  const pressureNow = current.airPressure?.meanSeaLevelMillibars ?? 0;
+  const pressureLater =
+    hourly?.forecastHours?.[3]?.airPressure?.meanSeaLevelMillibars ??
+    pressureNow;
+  const trend = pressureTrend(pressureNow, pressureLater);
+  const pressureInches = (pressureNow * 0.02953).toFixed(2);
+
+  // Visibility
+  const visibility = Math.round(current.visibility?.distance ?? 0);
+
+  // Rain today
+  const today = daily?.forecastDays?.[0];
+  const rainPercent =
+    today?.daytimeForecast?.precipitation?.probability?.percent ?? 0;
+  const rainAmount = today?.daytimeForecast?.precipitation?.qpf?.quantity ?? 0;
+
+  // Clouds
+  const cloudCover = current.cloudCover ?? 0;
+
+  // Sunrise and sunset
+  const sunrise = today?.sunEvents?.sunriseTime;
+  const sunset = today?.sunEvents?.sunsetTime;
+  let sunProgress = 0;
+  let daylight = "";
+  if (sunrise && sunset) {
+    const rise = new Date(sunrise).getTime();
+    const set = new Date(sunset).getTime();
+    sunProgress = Math.min(Math.max((Date.now() - rise) / (set - rise), 0), 1);
+    daylight = `${formatLength(set - rise)} of daylight today.`;
+  }
+
   return (
     <LinearGradient
       colors={theme.colors}
       locations={[0, 0.45, 1]}
-      style={styles.gradient}
+      style={{ flex: 1 }}
     >
       <SafeAreaView style={{ flex: 1 }} edges={["top"]}>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.content}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-          }
         >
-          <Text style={[styles.city, { color: theme.text }]}>
-            {city}, {state}
+          <View style={styles.header}>
+            <Pressable
+              onPress={() => router.back()}
+              hitSlop={12}
+              aria-label="Go back"
+            >
+              <MaterialCommunityIcons
+                name="chevron-left"
+                size={30}
+                color={color}
+              />
+            </Pressable>
+            <Text style={[styles.title, { color }]}>Details</Text>
+          </View>
+          <Text style={[styles.subtitle, { color }]}>
+            {city}, {state} · {current.weatherCondition?.description?.text}
           </Text>
-          <Text style={[styles.update, { color: theme.text }]}>
-            Last updated: {formatCurrentTime(weather?.currentTime)}
-          </Text>
-          <View style={styles.columnCard}>
-            <DetailCardComponent
-              title="UV INDEX"
-              value={weather?.uvIndex?.toString()}
-              description={uvLabel(weather?.uvIndex)}
-              theme={theme}
-            />
-            <DetailCardComponent
-              title="HUMIDITY"
-              value={`${weather?.relativeHumidity?.toString()}%`}
-              description={`Dew Point: ${Math.round(weather?.dewPoint?.degrees?.toString())}°`}
-              theme={theme}
-            />
-          </View>
-          <View style={styles.columnCard}>
-            <DetailCardComponent
-              title="WIND SPEED"
-              value={`${weather?.wind?.speed?.value?.toString()} mph`}
-              description={`Gusts: ${weather?.wind?.gust?.value?.toString()} mph`}
-              theme={theme}
-            />
-            <DetailCardComponent
-              title="WIND DIRECTION"
-              value={weather?.wind?.speed?.value?.toString()}
-              description={`${SHORT_DIRECTION[weather?.wind?.direction?.cardinal?.toString()]}`}
-              theme={theme}
-            />
-          </View>
-          <View style={styles.columnCard}>
-            <DetailCardComponent
-              title="PRESSURE"
-              value={`${((weather?.airPressure?.meanSeaLevelMillibars ?? 0) * 0.02953).toFixed(2)} in`}
-              description={pressureLabel(
-                weather?.airPressure?.meanSeaLevelMillibars?.toString(),
-              )}
-              theme={theme}
-            />
-            <DetailCardComponent
-              title="VISIBILITY"
-              value={`${weather?.visibility?.distance?.toString()} mi`}
-              description={visibilityLabel(
-                weather?.visibility?.distance?.toString(),
-              )}
-              theme={theme}
-            />
-          </View>
-          <View style={styles.columnCard}>
-            <DetailCardComponent
-              title="CLOUD COVER"
-              value={`${weather?.cloudCover?.toString()}%`}
-              description={`${cloudLabel(weather?.cloudCover?.toString())}`}
-              theme={theme}
-            />
-            <DetailCardComponent
-              title="RAIN CHANCE"
-              value={`${weather?.precipitation?.probability?.percent?.toString()}%`}
-              description={`${rainLabel(weather?.precipitation?.probability?.percent?.toString())}`}
-              theme={theme}
-            />
-          </View>
 
-          <View style={styles.columnCard}>
-            <View style={styles.dataCard}>
-              <View style={styles.daytimeCard}>
-                <Text style={[styles.titleFormat, { color: theme.text }]}>
-                  DAYLIGHT{" "}
-                </Text>
-                <Text style={[styles.titleFormat, { color: theme.text }]}>
-                  DAYLIGHT{" "}
-                </Text>
-              </View>
-            </View>
+          <View style={styles.grid}>
+            <DetailCard
+              icon="thermometer"
+              label="FEELS LIKE"
+              value={`${Math.round(feels)}°`}
+              description={feelsLikeText(temp, feels, windSpeed)}
+              color={color}
+            />
+
+            <DetailCard
+              icon="weather-windy"
+              label="WIND"
+              value={`${windSpeed}`}
+              unit="mph"
+              side={<Compass degrees={windDegrees} color={color} />}
+              description={`From the ${compassDirection(windDegrees)}${
+                windGust > windSpeed ? `, gusts to ${windGust} mph` : ""
+              }.`}
+              color={color}
+            />
+
+            <DetailCard
+              icon="white-balance-sunny"
+              label="UV INDEX"
+              value={`${uv}`}
+              unit={uvDetails.word}
+              description={uvDetails.tip}
+              color={color}
+            >
+              <UvBar uv={uv} />
+            </DetailCard>
+
+            <DetailCard
+              icon="water-percent"
+              label="HUMIDITY"
+              value={`${humidity}%`}
+              description={`Dew point ${dewPoint}°. ${humidityText(humidity, dewPoint, temp)}`}
+              color={color}
+            />
+
+            <DetailCard
+              icon="gauge"
+              label="PRESSURE"
+              value={pressureInches}
+              unit="in"
+              description={`${trend.arrow} ${trend.text}`}
+              color={color}
+            />
+
+            <DetailCard
+              icon="eye-outline"
+              label="VISIBILITY"
+              value={`${visibility}`}
+              unit="mi"
+              description={visibilityText(visibility)}
+              color={color}
+            />
+
+            {sunrise && sunset && (
+              <DetailCard
+                icon="weather-sunset"
+                label="SUNRISE & SUNSET"
+                color={color}
+                wide
+              >
+                <SunArc progress={sunProgress} color={color} />
+                <View style={styles.sunRow}>
+                  <Text style={[styles.sunText, { color }]}>
+                    <Text style={styles.sunTime}>{formatClock(sunrise)}</Text>{" "}
+                    sunrise
+                  </Text>
+                  <Text style={[styles.sunText, { color }]}>
+                    <Text style={styles.sunTime}>{formatClock(sunset)}</Text>{" "}
+                    sunset
+                  </Text>
+                </View>
+                <Text style={[styles.description, { color }]}>{daylight}</Text>
+              </DetailCard>
+            )}
+
+            <DetailCard
+              icon="weather-rainy"
+              label="RAIN TODAY"
+              value={`${Math.round(rainPercent / 5) * 5}%`}
+              description={`${rainAmount.toFixed(2)} in expected. ${rainText(rainPercent)}`}
+              color={color}
+            />
+
+            <DetailCard
+              icon="cloud-outline"
+              label="CLOUD COVER"
+              value={`${cloudCover}%`}
+              description={cloudText(cloudCover)}
+              color={color}
+            />
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -224,66 +471,109 @@ export default function Details() {
 }
 
 const styles = StyleSheet.create({
-  gradient: {
-    flex: 1,
+  title: {
+    fontFamily: FONTS.medium,
+    fontSize: 27,
   },
+  subtitle: {
+    fontFamily: FONTS.light,
+    fontSize: 17,
+    opacity: 0.75,
+    marginLeft: 30,
+    marginBottom: 16,
+  },
+  label: {
+    fontFamily: FONTS.bold,
+    fontSize: 12.5,
+    letterSpacing: 0.8,
+  },
+  value: {
+    fontFamily: FONTS.light,
+    fontSize: 38,
+  },
+  unit: {
+    fontFamily: FONTS.regular,
+    fontSize: 18,
+  },
+  description: {
+    fontFamily: FONTS.regular,
+    fontSize: 15,
+    lineHeight: 20,
+    opacity: 0.85,
+    marginTop: "auto",
+  },
+  sunText: {
+    fontFamily: FONTS.regular,
+    fontSize: 16,
+  },
+
   content: {
-    alignItems: "flex-start",
-    paddingTop: 16,
-    paddingHorizontal: 24,
+    paddingTop: 8,
+    paddingHorizontal: 20,
     paddingBottom: 40,
   },
-  city: {
-    fontFamily: FONT,
-    fontSize: 20,
-    fontWeight: "600",
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginLeft: -6,
   },
-  update: {
-    fontFamily: FONT,
-    fontSize: 16,
-    fontWeight: "300",
-    paddingTop: 5,
-    marginBottom: 20,
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 12,
   },
-  dataCard: {
-    flex: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    minHeight: 135,
-    backgroundColor: "rgba(255, 255, 255, 0.25)",
+  card: {
+    width: "48.3%",
+    minHeight: 150,
+    backgroundColor: "rgba(255, 255, 255, 0.3)",
     borderRadius: 22,
-    padding: 16,
-    gap: 5,
-    marginTop: 5,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 4,
   },
-  columnCard: {
+  cardWide: {
+    width: "100%",
+    minHeight: 0,
+  },
+  labelRow: {
     flexDirection: "row",
-    gap: 18,
-    alignSelf: "stretch",
-    padding: 5,
+    alignItems: "center",
+    gap: 6,
+    opacity: 0.8,
   },
-  titleFormat: {
-    fontFamily: FONT,
-    fontSize: 16,
-    fontWeight: "300",
-  },
-  valueFormat: {
-    fontFamily: FONT,
-    fontSize: 40,
-    fontWeight: "300",
-    marginBottom: 5,
-    marginTop: 5,
-  },
-  descriptionFormat: {
-    fontFamily: FONT,
-    fontSize: 15,
-    fontWeight: "400",
-  },
-  daytimeCard: {
+  valueRow: {
     flexDirection: "row",
-    gap: 18,
-    alignSelf: "stretch",
-    flex: 1,
-    marginTop: 3,
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  uvWrap: {
+    height: 14,
+    justifyContent: "center",
+    marginVertical: 6,
+  },
+  uvBar: {
+    height: 6,
+    borderRadius: 3,
+  },
+  uvDot: {
+    position: "absolute",
+    width: 12,
+    height: 12,
+    marginLeft: -6,
+    borderRadius: 6,
+    backgroundColor: "#ffffff",
+    borderWidth: 2,
+    borderColor: "#151b21",
+  },
+  sunRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 4,
+  },
+  sunTime: {
+    fontFamily: FONTS.medium,
   },
 });

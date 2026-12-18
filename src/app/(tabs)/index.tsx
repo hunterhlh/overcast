@@ -1,4 +1,12 @@
 import { useWeather } from "@/context/WeatherContext";
+import {
+  ALERT_COLORS,
+  ALERT_TEXT,
+  alertType,
+  briefDescription,
+  formatEndTime,
+  sortAlerts,
+} from "@/services/alerts";
 import { getSummary } from "@/services/claudeAPI";
 import { FONTS, HERO } from "@/services/fonts";
 import { buildClaudeData, convertDay, formatTime } from "@/services/format";
@@ -20,66 +28,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// Alert card colors (always with #151b21 text on top)
-const ALERT_COLORS = {
-  warning: "#eb827b",
-  watch: "#d49838",
-  advisory: "#32b3e6",
-};
-
-const TYPE_RANK = { warning: 0, watch: 1, advisory: 2 };
-const SEVERITY_RANK: Record<string, number> = {
-  EXTREME: 0,
-  SEVERE: 1,
-  MODERATE: 2,
-  MINOR: 3,
-};
-
-const ALERT_TEXT = "#151b21";
 const RAIN_COLOR = "#62a0ca";
 
 // How long a Claude summary is reused before asking for a new one
 const SUMMARY_HOURS = 3;
 const SUMMARY_MAX_AGE = SUMMARY_HOURS * 60 * 60 * 1000;
-
-// Alert end time in the phone's own time zone, e.g. "Dec 2, 12:00 AM"
-function formatEndTime(utcTimestamp: string) {
-  return new Date(utcTimestamp)
-    .toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    })
-    .replace(/\u202F/g, " ");
-}
-
-// Reads the alert title to decide which kind it is
-function alertType(title: string): "warning" | "watch" | "advisory" {
-  if (title?.includes("Warning")) return "warning";
-  if (title?.includes("Watch")) return "watch";
-  return "advisory";
-}
-
-// Pulls a one-sentence summary out of the long NWS description.
-// Watches/advisories use "* WHAT...", warnings use "HAZARD...".
-function briefDescription(description: string) {
-  if (!description) return "";
-
-  const labels = ["* WHAT...", "HAZARD...", "IMPACT..."];
-
-  for (const label of labels) {
-    const part = description.split(label)[1];
-    if (part) {
-      return part
-        .split(/\*|\n\n|SOURCE\.\.\./)[0]
-        .replace(/\n/g, " ")
-        .trim();
-    }
-  }
-
-  return "";
-}
 
 const formatCurrentTime = (currentTime: string) => {
   return new Date(currentTime)
@@ -102,13 +55,7 @@ export default function HomeScreen() {
     alerts,
   } = useWeather();
 
-  const sortedAlerts = [...alerts].sort((a, b) => {
-    const typeA = TYPE_RANK[alertType(a.alertTitle?.text)];
-    const typeB = TYPE_RANK[alertType(b.alertTitle?.text)];
-    if (typeA !== typeB) return typeA - typeB;
-
-    return (SEVERITY_RANK[a.severity] ?? 4) - (SEVERITY_RANK[b.severity] ?? 4);
-  });
+  const sortedAlerts = sortAlerts(alerts);
 
   const topAlerts = sortedAlerts.slice(0, 2);
   const extraCount = sortedAlerts.length - topAlerts.length;
@@ -204,12 +151,43 @@ export default function HomeScreen() {
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
             }
           >
-            <Text style={[styles.city, { color: theme.text }]}>
-              {city}, {state}
-            </Text>
-            <Text style={[styles.update, { color: theme.text }]}>
-              Last updated: {formatCurrentTime(weather?.currentTime)}
-            </Text>
+            <View style={styles.topRow}>
+              <View>
+                <Text style={[styles.city, { color: theme.text }]}>
+                  {city}, {state}
+                </Text>
+                <Text style={[styles.update, { color: theme.text }]}>
+                  Last updated: {formatCurrentTime(weather?.currentTime)}
+                </Text>
+              </View>
+
+              <View style={styles.topButtons}>
+                <Pressable
+                  onPress={() => router.navigate("/alerts")}
+                  style={styles.iconButton}
+                  aria-label="Alerts"
+                >
+                  <MaterialCommunityIcons
+                    name="bell-outline"
+                    size={21}
+                    color={theme.text}
+                  />
+                  {alerts.length > 0 && <View style={styles.badge} />}
+                </Pressable>
+
+                <Pressable
+                  onPress={() => router.navigate("/settings")}
+                  style={styles.iconButton}
+                  aria-label="Settings"
+                >
+                  <MaterialCommunityIcons
+                    name="cog-outline"
+                    size={21}
+                    color={theme.text}
+                  />
+                </Pressable>
+              </View>
+            </View>
             <View style={styles.heroRow}>
               <Text style={[styles.hero, { color: theme.text }]}>
                 {Math.round(weather?.temperature?.degrees ?? 0)}
@@ -406,6 +384,47 @@ const styles = StyleSheet.create({
     fontSize: 16,
     paddingTop: 5,
   },
+  topRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    alignSelf: "stretch",
+  },
+  topButtons: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  iconButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255, 255, 255, 0.25)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badge: {
+    position: "absolute",
+    top: 9,
+    right: 10,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: "#eb827b",
+  },
+  detailsPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingVertical: 8,
+    paddingLeft: 14,
+    paddingRight: 8,
+    borderRadius: 999,
+    backgroundColor: "rgba(255, 255, 255, 0.25)",
+  },
+  detailsText: {
+    fontFamily: FONTS.medium,
+    fontSize: 15,
+  },
   heroRow: {
     flexDirection: "row",
     alignItems: "flex-start",
@@ -484,8 +503,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.regular,
     fontSize: 14,
   },
-
-  // Alerts
   alertList: {
     alignSelf: "stretch",
     gap: 10,

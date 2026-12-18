@@ -115,7 +115,12 @@ export default function Chat() {
                   </Text>
 
                   <View style={styles.currentPill}>
-                    <Text style={[styles.currentText, { color: theme.text }]}>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.8}
+                      style={[styles.currentText, { color: theme.text }]}
+                    >
                       {Math.round(weatherLocal?.temperature?.degrees ?? 0)}° ·{" "}
                       {cityLocal} ·{" "}
                       {weatherLocal?.weatherCondition?.description?.text}
@@ -176,7 +181,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   headerCenter: {
-    flex: 2,
+    flex: 4,
     alignItems: "center",
     gap: 6,
   },
